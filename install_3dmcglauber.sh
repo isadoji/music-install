@@ -4,9 +4,19 @@
 # MUSIC en Initial_profile 13 (evolución no boost-invariant, p.ej. Bi+Bi
 # a energías de NICA).
 #
-# Aplica además un parche local (patches/3dmcglauber_add_bi_nucleus.patch)
-# que agrega el núcleo de Bi-209 (A=209, Z=83, R=6.96 fm, a=0.537 fm,
-# convención arXiv:2401.00619) — 3dMCGlauber no lo trae de fábrica.
+# Aplica además dos parches locales:
+#   patches/3dmcglauber_add_bi_nucleus.patch — agrega el núcleo de Bi-209
+#     (A=209, Z=83, R=6.96 fm, a=0.537 fm, convención arXiv:2401.00619) —
+#     3dMCGlauber no lo trae de fábrica.
+#   patches/3dmcglauber_core_corona_split.patch — agrega el split
+#     core/corona de strings QCD como PARÁMETRO de entrada
+#     (output_core_corona_split 1; por defecto 0 = comportamiento idéntico
+#     a upstream, estrictamente aditivo), más dos variantes de densidad
+#     a-priori (output_corecorona_density_diag,
+#     output_core_corona_density_split + core_corona_density_threshold).
+#     Igual convención que el EOS 2DTExS de MUSIC (patches/2dtexs/,
+#     EOS_to_use 20): una sola compilación, activado/desactivado con un
+#     parámetro del archivo de entrada, no un build aparte.
 #
 # Commit fijo GLAUBER_COMMIT (b6059e2, el de acaxees/doramilaje). Solo se
 # compila el target 3dMCGlb.e: upstream define también Metropolis.e y
@@ -35,6 +45,7 @@ GLAUBER_COMMIT="b6059e2"
 WITH_LHAPDF="${WITH_LHAPDF:-0}"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCH_FILE="${PROJECT_DIR}/patches/3dmcglauber_add_bi_nucleus.patch"
+PATCH_FILE_CORECORONA="${PROJECT_DIR}/patches/3dmcglauber_core_corona_split.patch"
 
 echo "================================================"
 echo "  Instalando 3dMCGlauber"
@@ -78,6 +89,16 @@ if grep -q '"Bi"' "$GLAUBER_DIR/src/Nucleus.cpp"; then
 else
     git -C "$GLAUBER_DIR" apply "$PATCH_FILE"
     echo "  ✓ Parche aplicado"
+fi
+
+# ── 3b. Parche core-corona split (parámetro, default off) ────────────────────
+echo ""
+echo "── Aplicando parche (core-corona split) ──"
+if grep -q "output_core_corona_split" "$GLAUBER_DIR/src/Glauber.cpp" 2>/dev/null; then
+    echo "  Ya aplicado, se omite."
+else
+    git -C "$GLAUBER_DIR" apply "$PATCH_FILE_CORECORONA"
+    echo "  ✓ Parche aplicado (output_core_corona_split, por defecto 0)"
 fi
 
 # ── 4. Compilar ────────────────────────────────────────────────────────────────

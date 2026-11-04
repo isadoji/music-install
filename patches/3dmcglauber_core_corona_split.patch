@@ -1,0 +1,362 @@
+diff --git a/src/Glauber.cpp b/src/Glauber.cpp
+index 13bb72b..b67ccf7 100644
+--- a/src/Glauber.cpp
++++ b/src/Glauber.cpp
+@@ -1125,6 +1125,29 @@ void Glauber::update_collision_schedule(
+         create_a_collision_event(it.lock(), targ);
+ }
+ 
++real Glauber::computeLocalThicknessAtPoint(real xT, real yT) const {
++    // NICA/Bi+Bi core-corona project (local patch, not upstream): local
++    // nuclear thickness TA+TB at a single transverse point, summing the
++    // same Gaussian kernel/width MakeDensity::computeTATB uses on its grid
++    // (sigma_x=0.4fm, hardcoded there too -- see EventGenerator.cpp's
++    // density_maker_ptr_->setGaussianWidths(0.4, 0.5) call), evaluated
++    // directly at a string's production point instead of on a grid.
++    const real sigma_x = 0.4;
++    const real two_sigma_x_sq = 2. * sigma_x * sigma_x;
++    const real sigmaDisXsq = 25. * sigma_x * sigma_x;
++    const real normX = 1. / (2. * M_PI * sigma_x * sigma_x);
++    real density = 0.;
++    for (auto &part_i : participantList_) {
++        real dx = xT - part_i[1];
++        real dy = yT - part_i[2];
++        real rDisSq = dx * dx + dy * dy;
++        if (rDisSq < sigmaDisXsq) {
++            density += normX * exp(-rDisSq / two_sigma_x_sq);
++        }
++    }
++    return (density);
++}
++
+ void Glauber::computeCenterOfMass(real &x_o, real &y_o) {
+     // compute the center of mass
+     x_o = 0.;
+@@ -1149,11 +1172,24 @@ void Glauber::computeCenterOfMass(real &x_o, real &y_o) {
+ 
+ void Glauber::prepare_output_QCD_strings() {
+     QCD_string_output_arr_.clear();
++    QCD_string_is_core_.clear();
++    QCD_string_local_density_.clear();
+     // compute the center of mass
+     real x_o = 0.;
+     real y_o = 0.;
+     computeCenterOfMass(x_o, y_o);
+ 
++    // NICA/Bi+Bi core-corona project (local patch, not upstream, default
++    // off): pre-hydro local-density diagnostic needs the wounded-nucleon
++    // participant list (same list MakeDensity::computeTATB uses), which is
++    // otherwise only built lazily via getParticipantList()/output calls.
++    bool compute_density_diag =
++        parameter_list.get_output_corecorona_density_diag()
++        || parameter_list.get_output_core_corona_density_split();
++    if (compute_density_diag) {
++        prepareParticipantList();
++    }
++
+     // prepare output strings
+     for (auto &it : QCD_string_list) {
+         auto x_prod = it.get_x_production();
+@@ -1215,6 +1251,18 @@ void Glauber::prepare_output_QCD_strings() {
+             it.get_eta_s_electric_charge_right(),
+         };
+         QCD_string_output_arr_.push_back(output_array);
++        // NICA/Bi+Bi core-corona project (local patch): core iff both
++        // endpoint nucleons have n_coll>=2 (Bozek/Petrovici convention,
++        // see status_report_bibi58_cascade.tex); corona if either endpoint
++        // is a once-scattered (grazing) nucleon.
++        QCD_string_is_core_.push_back(
++            it.get_proj()->get_collided_times() >= 2
++            && it.get_targ()->get_collided_times() >= 2);
++        QCD_string_local_density_.push_back(
++            compute_density_diag
++                ? computeLocalThicknessAtPoint(
++                    x_prod[1] - x_o, x_prod[2] - y_o)
++                : 0.);
+     }
+ 
+     // output the beam remnant strings
+@@ -1289,6 +1337,14 @@ void Glauber::prepare_output_QCD_strings() {
+                 remnant_right * it.get_eta_s_electric_charge_right(),
+             };
+             QCD_string_output_arr_.push_back(output_array);
++            QCD_string_is_core_.push_back(
++                it.get_proj()->get_collided_times() >= 2
++                && it.get_targ()->get_collided_times() >= 2);
++            QCD_string_local_density_.push_back(
++                compute_density_diag
++                    ? computeLocalThicknessAtPoint(
++                        x_prod[1] - x_o, x_prod[2] - y_o)
++                    : 0.);
+         }
+     }
+ }
+@@ -1327,6 +1383,140 @@ void Glauber::output_QCD_strings(
+         output << std::endl;
+     }
+     output.close();
++
++    // NICA/Bi+Bi core-corona project (local patch, not upstream, default
++    // off): optionally also write filename_core.dat / filename_corona.dat,
++    // splitting the same strings by wounded-nucleon n_coll (see
++    // prepare_output_QCD_strings() above for the classification). The
++    // original filename above is always written unchanged, so this is
++    // purely additive -- existing pipelines/scripts are unaffected unless
++    // they opt in via output_core_corona_split=1 in the input parameter
++    // file.
++    if (parameter_list.get_output_core_corona_split()) {
++        auto dot_pos = filename.find_last_of('.');
++        std::string stem =
++            (dot_pos == std::string::npos) ? filename
++                                            : filename.substr(0, dot_pos);
++        std::string ext =
++            (dot_pos == std::string::npos) ? "" : filename.substr(dot_pos);
++        std::ofstream out_core((stem + "_core" + ext).c_str());
++        std::ofstream out_corona((stem + "_corona" + ext).c_str());
++        for (auto *stream_ptr : {&out_core, &out_corona}) {
++            auto &s = *stream_ptr;
++            s << "# b = " << b << " fm " << "Npart = " << Npart
++              << " Ncoll = " << Ncoll << " Nstrings = " << Nstrings
++              << " total_energy = " << total_energy << " GeV, "
++              << "net_Pz = " << net_Pz << " GeV, "
++              << "seed = " << seed << std::endl;
++            s << "# mass[GeV]  m_over_sigma[fm]  tau_form[fm]  tau_0[fm]  "
++              << "eta_s_0  x_perp[fm]  y_perp[fm]  x_l[fm]  y_l[fm]  "
++              << "x_r[fm]  y_r[fm]  eta_s_left  eta_s_right  y_l  y_r  "
++              << "remnant_l  remnant_r  y_l_i  y_r_i  eta_s_baryon_left  "
++              << "eta_s_baryon_right  y_l_baryon  y_r_baryon  "
++              << "baryon_fraction_l  baryon_fraction_r  "
++              << "Qe_l  Qe_r  eta_s_Qe_l  eta_s_Qe_r" << std::endl;
++        }
++        for (size_t i = 0; i < QCD_string_output_arr_.size(); i++) {
++            auto &s = QCD_string_is_core_[i] ? out_core : out_corona;
++            s << std::scientific << std::setprecision(8);
++            for (auto &ival : QCD_string_output_arr_[i]) {
++                s << std::setw(15) << ival << "  ";
++            }
++            s << std::endl;
++        }
++        out_core.close();
++        out_corona.close();
++
++        // sidecar tag file, one 0/1 per line in the SAME order as the
++        // undivided strings_event_X file above, so an external script can
++        // cross-tabulate this n_coll-based tag against another string-level
++        // classification (e.g. MUSIC's local-density cut) without having
++        // to re-merge the split _core/_corona files by content.
++        std::ofstream out_tag((stem + "_core_corona_tag" + ext).c_str());
++        for (size_t i = 0; i < QCD_string_is_core_.size(); i++) {
++            out_tag << (QCD_string_is_core_[i] ? 1 : 0) << "\n";
++        }
++        out_tag.close();
++    }
++
++    // NICA/Bi+Bi core-corona project (local patch, not upstream, default
++    // off): optionally write filename_local_density.dat, one pre-hydro
++    // local-thickness value per line (fm^-2) in the SAME order as the
++    // undivided strings_event_X file above -- diagnostic only, intended to
++    // be cross-tabulated against n_coll (independent of whether
++    // output_core_corona_split is also enabled).
++    if (parameter_list.get_output_corecorona_density_diag()) {
++        auto dot_pos = filename.find_last_of('.');
++        std::string stem =
++            (dot_pos == std::string::npos) ? filename
++                                            : filename.substr(0, dot_pos);
++        std::string ext =
++            (dot_pos == std::string::npos) ? "" : filename.substr(dot_pos);
++        std::ofstream out_density((stem + "_local_density" + ext).c_str());
++        out_density << std::scientific << std::setprecision(8);
++        for (auto &val : QCD_string_local_density_) {
++            out_density << val << "\n";
++        }
++        out_density.close();
++    }
++
++    // NICA/Bi+Bi core-corona project (local patch, not upstream, default
++    // off): a-priori density split, genuinely parallel to the n_coll split
++    // above (NOT a relabeling of it -- a string can disagree between the
++    // two cuts; see kappa_scan_density_apriori.py, peak kappa ~0.264 at
++    // the default threshold, i.e. correlated but distinct classifiers).
++    if (parameter_list.get_output_core_corona_density_split()) {
++        real density_threshold =
++            parameter_list.get_core_corona_density_threshold();
++        auto dot_pos = filename.find_last_of('.');
++        std::string stem =
++            (dot_pos == std::string::npos) ? filename
++                                            : filename.substr(0, dot_pos);
++        std::string ext =
++            (dot_pos == std::string::npos) ? "" : filename.substr(dot_pos);
++        std::ofstream out_core_d((stem + "_core_density" + ext).c_str());
++        std::ofstream out_corona_d((stem + "_corona_density" + ext).c_str());
++        for (auto *stream_ptr : {&out_core_d, &out_corona_d}) {
++            auto &s = *stream_ptr;
++            s << "# b = " << b << " fm " << "Npart = " << Npart
++              << " Ncoll = " << Ncoll << " Nstrings = " << Nstrings
++              << " total_energy = " << total_energy << " GeV, "
++              << "net_Pz = " << net_Pz << " GeV, "
++              << "seed = " << seed << " density_threshold = "
++              << density_threshold << " fm^-2" << std::endl;
++            s << "# mass[GeV]  m_over_sigma[fm]  tau_form[fm]  tau_0[fm]  "
++              << "eta_s_0  x_perp[fm]  y_perp[fm]  x_l[fm]  y_l[fm]  "
++              << "x_r[fm]  y_r[fm]  eta_s_left  eta_s_right  y_l  y_r  "
++              << "remnant_l  remnant_r  y_l_i  y_r_i  eta_s_baryon_left  "
++              << "eta_s_baryon_right  y_l_baryon  y_r_baryon  "
++              << "baryon_fraction_l  baryon_fraction_r  "
++              << "Qe_l  Qe_r  eta_s_Qe_l  eta_s_Qe_r" << std::endl;
++        }
++        for (size_t i = 0; i < QCD_string_output_arr_.size(); i++) {
++            bool is_core_density =
++                QCD_string_local_density_[i] >= density_threshold;
++            auto &s = is_core_density ? out_core_d : out_corona_d;
++            s << std::scientific << std::setprecision(8);
++            for (auto &ival : QCD_string_output_arr_[i]) {
++                s << std::setw(15) << ival << "  ";
++            }
++            s << std::endl;
++        }
++        out_core_d.close();
++        out_corona_d.close();
++
++        // sidecar tag file, same convention as _core_corona_tag.dat above,
++        // but for the density-based split -- lets a script cross-tabulate
++        // against the n_coll tag without re-deriving the threshold cut.
++        std::ofstream out_tag_d((stem + "_core_corona_density_tag" + ext).c_str());
++        for (size_t i = 0; i < QCD_string_local_density_.size(); i++) {
++            out_tag_d << (QCD_string_local_density_[i] >= density_threshold
++                              ? 1
++                              : 0)
++                      << "\n";
++        }
++        out_tag_d.close();
++    }
+ }
+ 
+ void Glauber::prepareParticipantList() {
+diff --git a/src/Glauber.h b/src/Glauber.h
+index 4974e8f..6bada2a 100644
+--- a/src/Glauber.h
++++ b/src/Glauber.h
+@@ -30,6 +30,17 @@ class Glauber {
+     std::vector<QCDString> QCD_string_list;
+     std::vector<QCDString> remnant_string_list_;
+     std::vector<std::vector<real>> QCD_string_output_arr_;
++    // parallel to QCD_string_output_arr_: true if both endpoint nucleons
++    // have n_coll>=2 ("core"), false if either endpoint has n_coll==1
++    // ("corona"). Only used when parameter_list.get_output_core_corona_split()
++    // is True (NICA/Bi+Bi core-corona project, local patch, not upstream).
++    std::vector<bool> QCD_string_is_core_;
++    // parallel to QCD_string_output_arr_: local nuclear thickness TA+TB
++    // (fm^-2) at this string's own transverse production point, computed
++    // pre-hydro from the wounded-nucleon list (a-priori density proxy).
++    // Only filled when parameter_list.get_output_corecorona_density_diag()
++    // is True.
++    std::vector<real> QCD_string_local_density_;
+     std::vector<CollisionEvent> collision_schedule_list_;
+     std::shared_ptr<RandomUtil::Random> ran_gen_ptr_;
+     bool sample_valence_quark;
+@@ -125,6 +136,7 @@ class Glauber {
+ 
+     void prepare_output_QCD_strings();
+     void computeCenterOfMass(real &x_o, real &y_o);
++    real computeLocalThicknessAtPoint(real xT, real yT) const;
+     void output_QCD_strings(
+         std::string filename, const real Npart, const real Ncoll,
+         const real Nstrings, const real b, const unsigned int seed);
+diff --git a/src/Parameters.cpp b/src/Parameters.cpp
+index 9782d74..10369f3 100644
+--- a/src/Parameters.cpp
++++ b/src/Parameters.cpp
+@@ -212,6 +212,40 @@ bool Parameters::get_batch_eccentricity_output() const {
+     }
+ }
+ 
++bool Parameters::get_output_core_corona_split() const {
++    int flag = get_param_int("output_core_corona_split", 0);
++    if (flag == 0) {
++        return (false);
++    } else {
++        return (true);
++    }
++}
++
++bool Parameters::get_output_corecorona_density_diag() const {
++    int flag = get_param_int("output_corecorona_density_diag", 0);
++    if (flag == 0) {
++        return (false);
++    } else {
++        return (true);
++    }
++}
++
++bool Parameters::get_output_core_corona_density_split() const {
++    int flag = get_param_int("output_core_corona_density_split", 0);
++    if (flag == 0) {
++        return (false);
++    } else {
++        return (true);
++    }
++}
++
++real Parameters::get_core_corona_density_threshold() const {
++    real thr =
++        static_cast<real>(get_param_double("core_corona_density_threshold", 2.28));
++    assert(thr >= 0.);
++    return (thr);
++}
++
+ bool Parameters::getFSBaryonFluctStringBreaking() const {
+     int flag = get_param_int("FSBaryonFluctStringBreaking", 0);
+     if (flag == 0) {
+diff --git a/src/Parameters.h b/src/Parameters.h
+index 0a5a634..3410f39 100644
+--- a/src/Parameters.h
++++ b/src/Parameters.h
+@@ -71,6 +71,48 @@ class Parameters : public ParametersMap {
+     bool get_batch_eccentricity_output() const;
+     bool get_initialEst_output() const;
+ 
++    // NICA/Bi+Bi core-corona project (local patch, not upstream): if True,
++    // in addition to the usual strings_event_N.dat, also write
++    // strings_event_N_core.dat / strings_event_N_corona.dat, splitting QCD
++    // strings by wounded-nucleon n_coll (core iff both endpoints have
++    // n_coll>=2, corona if either endpoint has n_coll==1). Default False:
++    // output is unchanged from upstream behavior.
++    bool get_output_core_corona_split() const;
++
++    // NICA/Bi+Bi core-corona project (local patch, not upstream): if True,
++    // compute a local nuclear-thickness density (TA+TB, same Gaussian
++    // kernel/width convention as MakeDensity::computeTATB, sigma_x=0.4fm)
++    // at each QCD string's own transverse production point, BEFORE any
++    // MUSIC hydro run -- an a-priori local-density proxy, in contrast to
++    // MUSIC's own post-hydro density diagnostic (hydro_source_strings.cpp,
++    // corecorona_density_cut). Written as a sidecar
++    // strings_event_N_local_density.dat (one value per string, same order
++    // as strings_event_N.dat), diagnostic only: does not split output
++    // files or affect get_output_core_corona_split(). Default False.
++    bool get_output_corecorona_density_diag() const;
++
++    // NICA/Bi+Bi core-corona project (local patch, not upstream): if True,
++    // in addition to the usual strings_event_N.dat, also write
++    // strings_event_N_core_density.dat / strings_event_N_corona_density.dat,
++    // splitting QCD strings by the a-priori local-density proxy above
++    // (core iff local density >= get_core_corona_density_threshold()).
++    // Implies output_corecorona_density_diag (the density is computed
++    // either way). Genuinely parallel to get_output_core_corona_split(),
++    // not a relabeling of it -- a string can be core by n_coll and corona
++    // by density, or vice versa. Default False.
++    bool get_output_core_corona_density_split() const;
++
++    // Density threshold (fm^-2, TA+TB convention) for
++    // get_output_core_corona_density_split(). Default 2.28: the kappa-vs-
++    // n_coll peak found in the 5-seed scan (2026-10-14,
++    // kappa_scan_density_apriori.py) run with the SAME calibrated glauber
++    // config as the production n_coll campaign
++    // (BiBi_5.8GeV_bayes77_yloss_tau0.3.input, BG=9.77/lambdaB=0.80/
++    // shadowing_factor=0.42/tau_form_mean=0.3/seed-family 12345-56789):
++    // mean kappa +0.264 at 1.99-2.38 fm^-2, falling off monotonically on
++    // both sides -- not an arbitrary round number.
++    real get_core_corona_density_threshold() const;
++
+     bool get_fluct_Nstrings_per_NN_collision() const;
+     real get_remnant_energy_loss_fraction() const;
+ 

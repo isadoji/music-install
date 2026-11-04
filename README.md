@@ -116,10 +116,21 @@ export GLAUBER_DIR=$HOME/Software/3dMCGlauber   # o la ruta que hayas elegido
 
 Qué hace cada pieza:
 
-- **`install_3dmcglauber.sh`** — clona y compila 3dMCGlauber, y aplica
-  `patches/3dmcglauber_add_bi_nucleus.patch`: el núcleo de Bi-209 (R=6.96 fm,
-  a=0.537 fm, convención [arXiv:2401.00619](https://arxiv.org/abs/2401.00619))
-  no viene de fábrica en 3dMCGlauber.
+- **`install_3dmcglauber.sh`** — clona y compila 3dMCGlauber, y aplica dos
+  parches:
+  - `patches/3dmcglauber_add_bi_nucleus.patch`: el núcleo de Bi-209 (R=6.96 fm,
+    a=0.537 fm, convención [arXiv:2401.00619](https://arxiv.org/abs/2401.00619))
+    no viene de fábrica en 3dMCGlauber.
+  - `patches/3dmcglauber_core_corona_split.patch`: agrega el split
+    core/corona de strings QCD (core iff ambos nucleones extremo tienen
+    n_coll≥2, convención Bozek/Petrovici) como **parámetro** del archivo de
+    entrada (`output_core_corona_split 1`), más una variante de densidad
+    a-priori (`output_corecorona_density_diag`,
+    `output_core_corona_density_split` + `core_corona_density_threshold`).
+    Por defecto (`0`/sin el flag) el comportamiento es idéntico a upstream
+    — es estrictamente aditivo, igual convención que `EOS_to_use 20` para
+    2DTExS (§8.1): una sola compilación, se activa/desactiva con un
+    parámetro, no hace falta un build aparte por proyecto.
 - **`generate_bibi_ic.sh`** — corre `3dMCGlb.e` con
   `glauber_configs/BiBi_9GeV.input` (√s_NN=9 GeV, `b_max 2` fm → solo
   colisiones centrales) y **recorta el archivo de salida a 25 columnas**.
@@ -403,6 +414,7 @@ automáticos).
 | `the format of file...is wrong` leyendo `strings_event_N.dat` | 3dMCGlauber (build instalado) escribe 30 columnas (incluye campos de transporte de carga eléctrica), MUSIC `public_stable` espera máx. 25 | usar `generate_bibi_ic.sh` (recorta a 25 columnas) — ver §4 |
 | Reproducción de una IC 200 GeV con Qs table reciclada a otra energía no da Npart idéntico | tablas Qs de IP-Glasma están tabuladas por energía; reusar la de 200 GeV a falta de una propia para la energía nueva introduce un sesgo pequeño (~2%) en Npart | documentar explícitamente cuándo se está reciclando una tabla Qs de otra energía; no asumir reproducibilidad exacta |
 | Núcleo Bi-209 no disponible en 3dMCGlauber de fábrica | 3dMCGlauber stock no trae la parametrización de Bi-209 (R=6.96 fm, a=0.537 fm, convención arXiv:2401.00619) | aplicar `patches/3dmcglauber_add_bi_nucleus.patch` de este repo vía `install_3dmcglauber.sh` |
+| Necesito separar strings "core" vs. "corona" (proyecto Bi+Bi core-corona) y hasta ahora eso vivía en un build personal aparte, sin parche rastreado | la clasificación core/corona (core iff ambos nucleones extremo tienen n_coll≥2, convención Bozek/Petrovici) + un diagnóstico de densidad a-priori opcional nunca se guardó como parche de este repo, solo existía como diff sin commitear en un checkout local | `patches/3dmcglauber_core_corona_split.patch`, aplicado automáticamente por `install_3dmcglauber.sh`: estrictamente aditivo, default `0` (sin cambio de comportamiento), se activa con `output_core_corona_split 1` en el input — misma convención que `EOS_to_use 20` (§8.1): un parámetro, no un build aparte |
 
 ### 8.3 iS3D (muestreo de partículas sobre la superficie de freeze-out)
 
