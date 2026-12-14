@@ -4,7 +4,7 @@ Guía y scripts para instalar **desde cero** la cadena híbrida completa
 (3dMCGlauber o IP-Glasma → [MUSIC](https://github.com/MUSIC-fluid/MUSIC) →
 iS3D → UrQMD afterburner → decaimientos post-UrQMD → CRAB3/`be`), con todos
 los parches y bugs conocidos ya resueltos, y empezar a hacer análisis
-(yields, femtoscopía C2/C3, fluctuaciones). Cubre dos regímenes:
+(yields, femtoscopía C2/C3). Cubre dos regímenes:
 
 - **Au+Au a RHIC (130/200 GeV):** IP-Glasma 2+1D boost-invariante, EOS
   hotQCD (`EOS_to_use 9`), μ_B≈0 (§3, §6, §7).
@@ -715,8 +715,7 @@ saber:
 - c_s² < 0 se pone a 0, y c_s² > 1 se pone a 1/3.
 
 **Diferencias entre las dos tablas lejos del CP.** Se compararon evaluando
-neos_bqs en los mismos (e, n_B) de 2DTExS
-(`music/BiBi_fluct_9GeV/scripts/00_compare_eos_tables.py`):
+neos_bqs en los mismos (e, n_B) de 2DTExS:
 
 - T coincide a 1–3 MeV.
 - P coincide a ≲2–5% para μ_B < 450 MeV.
@@ -946,9 +945,6 @@ tangencial = distancia al vértice).
      del repo `music` (`c3/code/be/`, unidades GeV/fm, §8.5).
    - **Yields y espectros:** `ptdist.py` (salida de MUSIC modo 3/4) o
      conteo directo sobre los f19.
-   - **Fluctuaciones de ⟨p_T⟩ por momentos:**
-     `music/BiBi_fluct_9GeV/` (IC pareadas entre las dos EOS, bootstrap
-     por IC completa).
 
 Reglas que evitan la mayoría de los problemas: corrida nueva = directorio
 nuevo (nunca sobrescribir una referencia), una semilla distinta por chunk,
