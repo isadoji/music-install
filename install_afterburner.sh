@@ -9,6 +9,9 @@
 #     punto de creación leído de la lista (la superficie de iS3D). Sin él,
 #     las partículas que no interactúan dentro del afterburner salen en el
 #     f19/f20 con posición de freeze-out (0,0,0,0) (Bug #2).
+#     Desde 2026-12-11 siembra con el tiempo de formación tform (osc2u
+#     retropropaga todo a tmin): sin eso quedaban en t=tmin, desplazadas
+#     -v*(tform-tmin) sobre su trayectoria (bug "tformseed").
 #   - urqmd_afterburner_burner_keep_f19.patch: quita `f19` de uqmd.burner
 #     (listar fNN SUPRIME esa salida; ver skills/hic-chain/references/urqmd.md).
 #     Los scripts de producción escriben su propio uqmd.burner, esto solo

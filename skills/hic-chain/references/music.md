@@ -54,3 +54,16 @@ usar `generate_bibi_ic.sh` (recorta a `*_trim25.dat`). Bi-209 requiere
   `run_music.sh` crea los symlinks.
 - El directorio de `--output` del sbatch tiene que existir antes de enviar.
 - `min_pt 0.01`, no 0 (crash GSL).
+
+## Inestabilidad "maximum energy density increased by more than facotor of 2" (2026-12-13)
+
+`evolve.cpp` aborta (exit 1) si ε_max crece más de ×2 después de `source_tau_max`.
+Depende de IC + `s_factor`, no de la instalación ni del número de hilos: AuAu 130 T150
+`s_factor 0.1456` revienta a τ≈2.87 fm/c (reproducible), 0.14 y 0.16 estables. No usar
+la superficie parcial; elegir un `s_factor` vecino estable; revisar el final del log.
+
+## Calibración de multiplicidad: Jacobiano p_T
+
+`(F)yptphiSpectra.dat` guarda dN/(dy p_T dp_T dφ). Integrar con `∫ p_T dp_T`; sin el
+Jacobiano el dN/dy sale ~4× alto (Bi+Bi sfactor_scan 2026-08, AuAu 130 yield_check
+2026-12-13, `ptdist.py` de music-install corregido 2026-12-14).

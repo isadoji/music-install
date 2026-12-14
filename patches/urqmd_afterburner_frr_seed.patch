@@ -1,8 +1,6 @@
-diff --git a/urqmd/src/output.f b/urqmd/src/output.f
-index f0e80ba..feba17b 100644
 --- a/urqmd/src/output.f
 +++ b/urqmd/src/output.f
-@@ -1060,6 +1060,16 @@ c now read particle-output
+@@ -1060,6 +1060,29 @@
       @        ityp(i),iso3(i),charge(i),
       @        lstcoll(i),ncoll(i),origin(i),
       @        dectime(i),tform(i),xtotfac(i)
@@ -12,10 +10,23 @@ index f0e80ba..feba17b 100644
 +c     afterburner; without this, free-streaming particles keep frr*=0 from
 +c     init.f/addpart.f and get written to the OSCAR97A output at the
 +c     spacetime origin (0,0,0,0).
-+         frr0(i)=r0(i)
-+         frrx(i)=rx(i)
-+         frry(i)=ry(i)
-+         frrz(i)=rz(i)
++c     tformseed fix (2026-12-11): osc2u back-propagates every particle to
++c     the earliest hadronization time tmin and keeps its true creation time
++c     in tform (procev.f). Seeding frr* with the back-propagated r0/rx/..
++c     put never-rescattered particles at t=tmin, shifted by -v*(tform-tmin)
++c     along their worldline. Seed with the creation point instead (same
++c     forward propagation scatter.f uses for the tform branch).
++         if(tform(i).gt.r0(i)+1d-8) then
++            frr0(i)=tform(i)
++            frrx(i)=rx(i)+px(i)/p0(i)*(tform(i)-r0(i))
++            frry(i)=ry(i)+py(i)/p0(i)*(tform(i)-r0(i))
++            frrz(i)=rz(i)+pz(i)/p0(i)*(tform(i)-r0(i))
++         else
++            frr0(i)=r0(i)
++            frrx(i)=rx(i)
++            frry(i)=ry(i)
++            frrz(i)=rz(i)
++         endif
        if(abs(ityp(i)).le.maxbar)nbar=nbar+1
   39   continue
        nmes=npart-nbar

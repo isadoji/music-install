@@ -16,8 +16,11 @@
 #                                              superficie (K⁺/K⁻≈1 en vez de ≈2.2 a 5.8 GeV)
 #
 # Además copia configs/iS3D_parameters_music3p1d.dat como iS3D_parameters.dat
-# (mode 8, dimension 3, df_mode 2, include_baryon 1; el original upstream queda
-# en iS3D_parameters.dat.upstream). Ver README §8.3.
+# (mode 8, dimension 3, df_mode 2, include_baryon 1, hrg_eos 1; el original upstream
+# queda en iS3D_parameters.dat.upstream), deja iS3D_parameters_2p1d.dat
+# (dimension 2, para superficies 2+1D boost-invariantes) y pone
+# PDG/chosen_particles.dat = chosen_particles_common_to_smash_urqmd.dat
+# (256 especies que UrQMD 3.4 sabe decaer). Ver README §8.3.
 #
 # Uso:
 #   ./install_is3d.sh [directorio_instalacion]
@@ -113,7 +116,25 @@ if [[ ! -f "$IS3D_DIR/iS3D_parameters.dat.upstream" ]]; then
     cp "$IS3D_DIR/iS3D_parameters.dat" "$IS3D_DIR/iS3D_parameters.dat.upstream"
 fi
 cp "$PARAMS_FILE" "$IS3D_DIR/iS3D_parameters.dat"
-echo "  ✓ iS3D_parameters.dat = configs/iS3D_parameters_music3p1d.dat (mode 8, dimension 3)"
+echo "  ✓ iS3D_parameters.dat = configs/iS3D_parameters_music3p1d.dat (mode 8, dimension 3, hrg_eos 1)"
+# variante para superficies 2+1D boost-invariantes (IP-Glasma + MUSIC boost_invariant 1):
+# dimension 3 sobre una superficie 2+1D pone TODOS los hadrones en z=0 (README §8.3)
+cp "${PROJECT_DIR}/configs/iS3D_parameters_music2p1d.dat" "$IS3D_DIR/iS3D_parameters_2p1d.dat"
+echo "  ✓ iS3D_parameters_2p1d.dat = configs/iS3D_parameters_music2p1d.dat (dimension 2, y_cut 2, eta_cut 4)"
+
+# 3.7 tabla de hadrones compatible con UrQMD 3.4 (hrg_eos 1 + 256 especies comunes).
+# Con la tabla SMASH (hrg_eos 2, default upstream) UrQMD deja resonancias sin decaer
+# (pdg 0 en el f19, faltan sus piones) y aborta con STOP 137 (README §8.3).
+CHOSEN="$IS3D_DIR/PDG/chosen_particles.dat"
+COMMON="$IS3D_DIR/PDG/chosen_particles_common_to_smash_urqmd.dat"
+if [[ ! -f "$COMMON" ]]; then
+    echo "ERROR: falta $COMMON (¿commit distinto de $IS3D_COMMIT?)"; exit 1
+fi
+if ! cmp -s "$COMMON" "$CHOSEN"; then
+    [[ -f "$CHOSEN.upstream" ]] || cp "$CHOSEN" "$CHOSEN.upstream"
+    cp "$COMMON" "$CHOSEN"
+fi
+echo "  ✓ PDG/chosen_particles.dat = chosen_particles_common_to_smash_urqmd.dat ($(grep -c . "$CHOSEN") especies)"
 
 # ── 4. Compilar ────────────────────────────────────────────────────────────────
 echo ""

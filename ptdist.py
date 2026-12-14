@@ -93,8 +93,12 @@ def compute_dNdpT(spectrum, p, y_cut=0.5):
     pT   = p['pT']
     dphi = 2 * np.pi / p['N_phi']
     mask = np.abs(eta) <= y_cut
-    dN_deta_dpT = spectrum.sum(axis=2) * dphi
-    dN_dpT = np.trapezoid(dN_deta_dpT[mask, :], eta[mask], axis=0)
+    # (F)yptphiSpectra.dat guarda dN/(dy pT dpT dphi) [GeV^-2] (freeze_pseudo.cpp).
+    # Hay que multiplicar por el Jacobiano p_T para obtener dN/(dy dpT): sin él,
+    # la malla cuadrática en p_T sobrepesa los bins suaves ~4x (bug corregido
+    # 2026-12-14, mismo que music b6c4f87 / 456eaa1).
+    dN_deta_pTdpT = spectrum.sum(axis=2) * dphi
+    dN_dpT = pT * np.trapezoid(dN_deta_pTdpT[mask, :], eta[mask], axis=0)
     return pT, dN_dpT
 
 

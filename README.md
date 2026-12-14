@@ -1,15 +1,22 @@
 # MUSIC install & run
 
-Guía y scripts mínimos para instalar [MUSIC](https://github.com/MUSIC-fluid/MUSIC)
-(EOS estándar, `EOS_to_use 9` — hotQCD lattice, la que trae MUSIC de
-fábrica), correrlo localmente, correrlo en paralelo en un cluster SLURM, y
-revisar los yields de partículas resultantes. También incluye un pipeline aparte para colisiones Bi+Bi a energías de
+Guía y scripts para instalar **desde cero** la cadena híbrida completa
+(3dMCGlauber o IP-Glasma → [MUSIC](https://github.com/MUSIC-fluid/MUSIC) →
+iS3D → UrQMD afterburner → decaimientos post-UrQMD → CRAB3/`be`), con todos
+los parches y bugs conocidos ya resueltos, y empezar a hacer análisis
+(yields, femtoscopía C2/C3, fluctuaciones). Cubre dos regímenes:
 
-NICA (√s_NN=9 GeV, EOS a μ_B finito) usando 3dMCGlauber como generador de
-condiciones iniciales — ver §4.
+- **Au+Au a RHIC (130/200 GeV):** IP-Glasma 2+1D boost-invariante, EOS
+  hotQCD (`EOS_to_use 9`), μ_B≈0 (§3, §6, §7).
+- **Bi+Bi a NICA (5.8–9 GeV):** 3dMCGlauber 3+1D con bariones, dos EOS a
+  μ_B finito, `neos_bqs` (`EOS_to_use 14`) y `2DTExS` con punto crítico
+  (`EOS_to_use 20`), y opcionalmente el split core-corona (§4, §11, §12).
 
-No modifica la ecuación de estado ni el código de MUSIC — es solo el flujo
-de instalación + ejecución + análisis básico.
+Sí modifica código: MUSIC (fixes + EOS 2DTExS), 3dMCGlauber (Bi-209 +
+core-corona), iS3D (5 parches) y el afterburner de UrQMD (3 parches), todo
+vendorizado en `patches/` y aplicado por los `install_*.sh`. El detalle de
+cada bug está en §8. **Para empezar de cero, la ruta recomendada es §14**
+(instalación → chequeos → primera corrida → primer análisis).
 
 ---
 
@@ -150,9 +157,11 @@ Qué hace cada pieza:
 **Validado:** este pipeline se corrió end-to-end (evento Npart=393,
 b=0.32 fm → evolución hidro modo 2) y produjo una superficie de
 freeze-out no vacía, con número bariónico neto y temperatura evolucionando
-de forma físicamente consistente. **No validado todavía:** los modos 3/4
-(espectros térmicos y decaimientos) con `EOS_to_use 14` — probablemente
-funcionen igual que con hotQCD, pero no se ha corrido esa parte.
+de forma físicamente consistente. Para producción, la superficie 3+1D de
+MUSIC (`surface.dat`, modo 2) se muestrea con iS3D (`mode 8`,
+`dimension 3`) y pasa por el afterburner de UrQMD, no por los modos 3/4 de
+MUSIC: así se corrieron todas las campañas Bi+Bi 5.8/7.7 GeV con las dos
+EOS (ver §11, §12 y §14). La comparación entre las dos EOS está en §11.
 
 ### ¿Cuándo poner μ_B ≠ 0? (`Include_Rhob_Yes_1_No_0`)
 
@@ -264,6 +273,11 @@ p̄, el `dN_ch/dη` total comparado contra PHENIX 0-5% (680), el
 valor asumido), y el `s_factor` real usado (leído automáticamente de
 `runs/mi_corrida/music_input`, no hay que pasarlo a mano). Guarda además
 una gráfica en `runs/mi_corrida/ptdist_thermal_vs_decay.png`.
+
+> **Corregido 2026-12-14:** versiones anteriores de `ptdist.py` integraban
+> el espectro sin el Jacobiano `p_T` (fila correspondiente en §8.1) y
+> sobreestimaban `dN/dy` ~4×; los números de ejemplo de esta sección y de
+> §7 vienen de esa versión y son solo ilustrativos del formato.
 
 Al final imprime el punto de calibración ya formateado para
 `s_factor_calibrate.py` (§7), listo para copiar/pegar:
@@ -404,6 +418,8 @@ automáticos).
 | 2DTExS calibrado pero MUSIC no encuentra `EOS/2DTExS/EoS2DTExS.dat`, o `eos.cpp`/`CMakeLists.txt` de MUSIC stock no registran la EOS 20 | antes la EOS 2DTExS (código + tabla de 41 MB) vivía solo en el repo `music` (`music_patches/`), que a su vez la copiaba desde `epos/src/MSt/EoS2DTExS.dat` — un checkout sin `epos/` al lado dejaba `EOS_to_use 20` roto en silencio | **ya vendorizado en este repo** (`patches/2dtexs/`: `eos_2dtexs.{h,cpp}`, `eos.cpp`, `CMakeLists.txt` y la tabla `EoS2DTExS.dat`, 41 MB, checksum verificado contra el original de `epos/`): `./apply_2dtexs.sh $MUSIC_DIR` instala todo (archivos nuevos + reemplazo de `eos.cpp`/`CMakeLists.txt` + los dos parches anteriores + la tabla) y recompila en un solo paso — ya no depende de un checkout de `epos/` aparte |
 | `s_factor` calibrado a un EOS/energía se reutiliza sin re-medir en otro EOS/energía y el resultado queda muy lejos del target | `s_factor`/`decay_factor` NO son transferibles entre EOS o energías (química de freeze-out distinta, sobre todo a μ_B finito) | siempre medir `decay_factor` con una corrida completa (modo 2→3→4) del EOS/energía nuevo antes de calibrar (§7, paso 0) |
 | `it->norm` de un string sale ~1e12-1e14 en `HydroSourceStrings::compute_norm_for_strings()` (visto en 0.9% de los strings de un IC real, campaña Bi+Bi 5.8 GeV) | para un string con `eta_s_right < eta_s_left` (span invertido) `E_string_norm` sale fuertemente negativo en vez de cercano a cero; el `std::max(E_string_norm, small_eps)` original es ciego al signo y termina usando `small_eps` como denominador | `./apply_music_fixes.sh $MUSIC_DIR` (este repo, `patches/hydro_source_strings_norm_clamp.patch`) — clampa por magnitud: `std::max(std::abs(E_string_norm), small_eps)` |
+| MUSIC aborta a media evolución con `The maximum energy density increased by more than facotor of 2! This should not happen!` (sic) y no escribe superficie completa | chequeo de estabilidad de `evolve.cpp` (después de `source_tau_max`, ε_max no puede crecer más de ×2): inestabilidad numérica para esa combinación IC + `s_factor`. Visto en AuAu 130 GeV T150: `s_factor 0.1456` revienta a τ≈2.87 fm/c, reproducible e independiente del número de hilos; `0.14` y `0.16` corren estables | no es un problema de instalación: elegir un `s_factor` vecino estable (o bajar `dt`/subir resolución si se necesita ese valor exacto); **nunca** usar la superficie parcial de una corrida abortada; revisar siempre el final del log de MUSIC antes de muestrear |
+| Calibración de `s_factor` ~4× demasiado diluida (el `dN/dy` térmico medido sale ~4× mayor que el real, así que el `s_factor` sugerido sale mucho más bajo de lo necesario) | `(F)yptphiSpectra.dat` guarda `dN/(dy p_T dp_T dφ)` [GeV⁻²] (`freeze_pseudo.cpp`); integrar `∫dp_T` sin el Jacobiano `p_T` sobrepesa los bins suaves de la malla cuadrática en p_T. Mismo bug encontrado 3 veces (Bi+Bi `sfactor_scan` 2026-08-28, AuAu 130 `yield_check.py` 2026-12-13, y `ptdist.py` de este repo) | corregido en `ptdist.py` (2026-12-14): `N = ∫dy ∫p_T dp_T ∫dφ`. Los puntos de calibración y los `decay_factor` impresos por versiones anteriores de `ptdist.py` (incluidos los ejemplos numéricos de §6/§7 y el `s_factor 0.043` de `configs/200GeV_hotQCD.inp`) **no son válidos**: re-medir |
 
 ### 8.2 Condiciones iniciales — IP-Glasma / 3dMCGlauber
 
@@ -426,6 +442,8 @@ automáticos).
 | Una superficie de MUSIC 3+1D (binaria, `surface.dat` de `FindFreezeOutSurface_Cornelius`) no se puede leer con un iS3D recién clonado: upstream solo tiene `mode 0`–`7` (los readers de MUSIC, `mode 4`/`6`, son boost-invariant y en texto) | el lector `mode 8` (`read_surf_VH_MUSIC_3p1D`, superficie **binaria** de MUSIC 3+1D, 34 float32 por celda) es una **extensión local, no existe upstream** — un clone limpio de iS3D no lo trae | `./install_is3d.sh` aplica `patches/iS3D_mode8_music_3p1d_reader.patch` y deja `configs/iS3D_parameters_music3p1d.dat` como `iS3D_parameters.dat` (mode 8, dimension 3, df_mode 2, include_baryon 1, set_FO_temperature 0 = los parámetros de producción del cluster) |
 | `Error: (T,muB) outside df coefficient table. Exiting...`: el muestreo entero aborta por una sola celda de la superficie con T o μ_B fuera de la tabla δf (p. ej. T apenas debajo de T_min en celdas de corona) | `Deltaf_Data::calculate_bilinear` imprime `Error: (T,muB) outside df coefficient table. Exiting...` y hace `exit` en vez de acotar | `./install_is3d.sh` aplica `patches/iS3D_deltafReader_table_clamp.patch` (acota (T, μ_B) al borde de la tabla para esa celda) |
 | Espectros suaves (`operation 1`) con piso espurio independiente de p_T / rayas azimutales | el buffer por chunk de `calculate_dN_pTdpTdphidy` no se re-ceraba; celdas saltadas por `u·dσ≤0` heredaban el valor del chunk anterior | `./install_is3d.sh` aplica `patches/iS3D_smooth_kernels_chunk_memset.patch` (no afecta el muestreo `operation 2`) |
+| `pdg 0` en el f19 final (≈11 partículas/evento en AuAu 130), faltan piones, y chunks del afterburner cortados por `STOP 137` | con `hrg_eos 2` (tabla SMASH, 444 especies, default upstream) iS3D muestrea ~190 resonancias que UrQMD 3.4 no conoce (a₀(980) `9000211`, f₀(500), π₁(1400), K₃*(1780)…): pasan el afterburner sin decaer y sus productos nunca aparecen. Ocurrió dos veces (Bi+Bi 2026-09, AuAu 130 T150_1M 2026-12-10) | `./install_is3d.sh` deja `hrg_eos 1` (tabla `pdg-urqmd_v3.3+.dat`) y `PDG/chosen_particles.dat = chosen_particles_common_to_smash_urqmd.dat` (256 especies, todas conocidas por UrQMD). Verificar antes con `check_is3d_hrg.sh params <iS3D_parameters.dat> <chosen_particles.dat>` y después con `check_is3d_hrg.sh f19 <f19 nativo>` (§10) |
+| **Todos los hadrones emitidos en z=0** (σ_z≈1.9 fm contra R_long≈7 fm de STAR), C2 con cola ancha, en corridas 2+1D (IP-Glasma + `boost_invariant 1`) | `dimension 3` toma la η_s de la celda de la superficie, que en una superficie 2+1D es siempre 0. Con una superficie boost-invariante hay que usar `dimension 2`: iS3D sortea y uniforme en \|y\|<`y_cut` y η_s de la pesada de Cooper-Frye (z = τ sinh η_s). Afectó toda la femtoscopía AuAu 130/200 GeV previa al 2026-12-13 | `dimension` debe coincidir con la superficie: **3 para MUSIC 3+1D** (Bi+Bi, `iS3D_parameters.dat` instalado), **2 para 2+1D** (`iS3D_parameters_2p1d.dat` que deja `install_is3d.sh`: `dimension 2`, `y_cut 2`, `eta_cut 4`) |
 
 ### 8.4 UrQMD (afterburner / cascada)
 
@@ -435,11 +453,13 @@ automáticos).
 | `tar: This does not look like a tar archive` al correr `install_urqmd.sh` (descarga "exitosa") | **`urqmd.org` ya no sirve `urqmd-3.4.tar` directo**: el dominio entero redirige (301→301→200) a la página personal del mantenedor en `itp.uni-frankfurt.de`, que hoy solo publica **UrQMD 4.0** (`.tar.gz`); `curl -f` no detecta el problema porque la página de aterrizaje responde HTTP 200, no 404 — descarga HTML en vez del tar | `install_urqmd.sh` ahora valida el archivo descargado con `tar tf` y falla con mensaje claro en vez de dejar que `tar xf` falle críptico (fix aplicado 2026-10-01). El tar 3.4 ya no es descargable automáticamente: conseguirlo a mano (pedirlo a `urqmd@urqmd.org`) o copiarlo desde un checkout que ya lo tenga — hay una copia verificada en `doramilaje:~/github/urqmd/urqmd-3.4.tar` (213MB, no vendorizable en este repo por la licencia de urqmd.org, igual que la tabla 2DTExS antes de ser vendorizada) — y colocarlo en `<URQMD_DIR>/../urqmd-3.4.tar` antes de correr el script (lo detecta y se salta la descarga) |
 | Todos los eventos de una campaña de centralidad salen con el **mismo b** (p. ej. b=3.77 fm exacto en vez de distribuido en [0, 3.77]) | `input.f:686`: `imp X` (minúscula, X>0) fija b=X en todos los eventos; solo `imp -X` o `IMP bmin bmax` (mayúscula, `input.f:701`) sortean b. Mordió las 3 campañas de centralidad fija (2026-10-22) | usar `IMP 0.0 <bmax>`; verificar con `skills/hic-chain/checks/check_urqmd_input.sh` antes y `check_b_range.sh <f19> 0 <bmax>` después (§10) |
 | `f19` sale vacío (0 eventos) aunque el input lo pide explícitamente                        | **la bandera está invertida**: listar una unidad de salida (`fXX`) en el input de UrQMD la **suprime** (`bfXX=.true.` → no escribe), no la habilita       | para quedarte solo con `f19`, listar las que **no** quieres en el input: `f13 f14 f15 f16 f18 f20` (deja f19/f20 según convenga) — NO listar `f19` directamente |
-| Pérdida de eventos por chunk (3–43% según config) en el afterburner, atribuida por error a OOM | UrQMD 3.4 aborta con `stop 137` desde `anndec.f:285` (`anndex(dec)`, ityp 139, m=2.112 GeV, sin canal de decaimiento — todas las probabilidades de rama en cero); es un exit code propio de UrQMD, NO memoria (algún comentario en scripts SLURM que dice "OOM" está equivocado) | reconocer `stop 137` como crash interno de UrQMD, no OOM; mitigar corriendo en chunks pequeños con reintento/skip del evento que crashea en vez de perder el resto del chunk (no implementado aún como fix automático) |
+| Pérdida de eventos por chunk (3–43% según config) en el afterburner, atribuida por error a OOM | UrQMD 3.4 aborta con `stop 137` desde `anndec.f:285` (`anndex(dec)`, ityp 139, m=2.112 GeV, sin canal de decaimiento — todas las probabilidades de rama en cero); es un exit code propio de UrQMD, NO memoria (algún comentario en scripts SLURM que dice "OOM" está equivocado) | reconocer `stop 137` como crash interno de UrQMD, no OOM. **Causa raíz encontrada:** son resonancias de la tabla SMASH que UrQMD no conoce (`hrg_eos 2`, ver §8.3): con `hrg_eos 1` + las 256 especies comunes (default de `install_is3d.sh` desde 2026-12-14) no se ha verificado que desaparezcan del todo; si aún aparecen, correr en chunks pequeños para no perder el resto del chunk |
 | Radios/λ de HBT con un dip artificial cerca de q≈30 MeV/c | conversión `f14`→f19-nativo introducía un artefacto (Bug #1) | usar la salida `f19` nativa de UrQMD directamente, no convertir desde `f14` |
 | Posiciones de freeze-out (`frr*`) en cero/no inicializadas en el provenance del afterburner | el afterburner (`urqmd_afterburner` de Chun Shen) nunca sembraba `frr*` al leer la lista de iS3D: las partículas que no interactúan salen con freeze-out (0,0,0,0) (Bug #2). El fix vivía solo como cambio sin commitear en `/storage/software/urqmd/urqmd_afterburner` (acaxees), **no** retro-aplicado a corridas viejas (p. ej. AuAu200) | `./install_afterburner.sh <dir>` (este repo, 2026-10-23) clona el commit de producción `09eeac2`, aplica `patches/urqmd_afterburner_frr_seed.patch` (`frr0/x/y/z = r0/x/y/z` en `output.f`) y genera `tables.dat` en la máquina destino; no reutilizar output viejo generado antes del fix para física de posiciones (cτ, core/halo) |
 | Tareas concurrentes del afterburner con el mismo flujo aleatorio (salidas byte-idénticas para la misma entrada); `rsd` en `uqmd.burner` no tiene efecto | en modo old-event (`CTOption(40)=2`) `input()` retorna antes de leer el burner (`input.f:454`) y `uinit` fija `fixedseed=.false.` con `ranseed=0`; luego cada evento llama `sseed(0)` (`urqmd.f:66-68`), que re-siembra con `time()` en **segundos**. Dos procesos que arrancan un evento en el mismo segundo comparten el flujo. La semilla de la cabecera `event#` de `OSCAR.input` sí se lee, pero en `getoldevent`, demasiado tarde para `fixedseed`. No duplica eventos (las entradas de iS3D difieren) pero correlaciona flujos y no es reproducible; aplica a todas las corridas previas | `patches/urqmd_afterburner_rseed_env.patch` (lo aplica `install_afterburner.sh`): `uinit` lee la variable de entorno `URQMD_RSEED>0` antes de `fixedseed`. Sin la variable, comportamiento idéntico al original. Los scripts de producción deben pasar una semilla única por chunk y verificar `fixed random number:` en el log. En una máquina nueva basta `./install_afterburner.sh <dir>`: si bitbucket no responde usa la fuente vendorizada `vendor/urqmd_afterburner-09eeac2.tar.gz` (`git archive` del mismo commit), aplica los 3 parches y termina con un autotest que falla si el binario ignora `URQMD_RSEED` (verificado 2026-10-23: instalación por bitbucket y por vendor dan binario y f19 idénticos a doramilaje y acaxees con la misma semilla). Auditar scripts y binarios con `skills/hic-chain/checks/check_afterburner_seed.sh [--bin <dir>] <scripts>` (§10). Cascadas: `check_urqmd_input.sh` avisa si falta `rsd` o si es un número fijo |
 | `f20`/`f19` freeze-out positions parecen distintas a las de un `.f14` convertido | `f20`'s `osc99_event` (dump final) escribe `frrx/frry/frrz/frr0` (coordenadas reales de freeze-out); `.f14`'s `file14out` escribe `r0/rx/ry/rz` (posiciones free-streamed) — **no son la misma cantidad**, confirmado leyendo `output.f` | usar siempre `f19`/`f20` nativos para cualquier análisis que dependa de la posición real de freeze-out, nunca derivarla de `.f14` |
+| Posiciones de freeze-out de las partículas que no interactúan en el afterburner amontonadas en t=tmin, desplazadas −v·(tform−tmin) sobre su trayectoria (Bi+Bi 5.8 GeV: 39% de los π⁺, ~6–8 fm; AuAu 130: 11%, ~3 fm) | el fix del Bug #2 sembraba `frr*` con `r0`, pero `osc2u` (`procev.f`) ya retropropagó todo a tmin y guarda el tiempo real de creación en `tform` (bug "tformseed", 2026-12-11) | `patches/urqmd_afterburner_frr_seed.patch` versión nueva (siembra con `tform` y la posición propagada hasta ahí), aplicada por `install_afterburner.sh`. **Todas las corridas híbridas NICA previas están afectadas** para física de posiciones (C2/C3, core-halo; en AuAu 130 el efecto en R es +0.9%): rehacer con replay del afterburner sobre el iS3D guardado. Check: en el f19 no debe haber un pico de partículas en t=tmin |
+| Faltan los piones de η, K⁰_S, Λ, Σ, Ξ, Ω en el estado final de UrQMD (λ de C2 sesgado al comparar con datos que sí los incluyen) | UrQMD 3.4 (y 4.0) da ancho 0 a η (`blockres.f`), no tiene mezcla K⁰_S/K⁰_L y deja estables los hiperones débiles: aun con la tabla correcta (`hrg_eos 1`) salen como estables | decaerlos **después** de UrQMD con `scripts/decay_post_urqmd.py` (§13). Es exacto porque sus vidas medias (cm, o 10⁵ fm para η) son mucho mayores que el fireball y sus hijas nunca re-dispersan; incluye corte DCA tipo STAR |
 
 ### 8.5 CRAB3 / `be` (correlaciones C2/C3)
 
@@ -477,7 +497,7 @@ cd music-install
 
 ./install_3dmcglauber.sh           && export GLAUBER_DIR=$HOME/Software/3dMCGlauber
 ./install_urqmd.sh                 && export URQMD_DIR=$HOME/Software/urqmd-3.4   # requiere ../urqmd-3.4.tar (§8.4)
-./install_is3d.sh                  && export IS3D_DIR=$HOME/Software/iS3D
+./install_is3d.sh                  && export IS3D_DIR=$HOME/Software/iS3D     # hrg_eos 1 + 256 especies, variante 2+1D
 ./install_crab3.sh                 && export CRAB3_DIR=$HOME/Software/crab3
 ./install_afterburner.sh           && export URQMD_AB=$HOME/Software/urqmd_afterburner  # autotest URQMD_RSEED
 ```
@@ -669,3 +689,267 @@ Para editar la `description` (lo que decide cuándo se carga sola): debe decir
 qué códigos cubre y cuándo cargarla, en una o dos frases. Si Claude no la
 carga cuando debería, hacer la `description` más específica (nombrar el
 código o el archivo) o invocarla con `/hic-chain`.
+
+---
+
+## 11. Las dos EOS a μ_B finito: `neos_bqs` (14) y `2DTExS` (20)
+
+Para Bi+Bi a NICA se usan dos ecuaciones de estado que dependen de μ_B. La
+idea de tener las dos es poder evolucionar **la misma condición inicial**
+con y sin punto crítico (CP) y medir la diferencia en los observables.
+
+| | `EOS_to_use 14`, **neos_bqs** | `EOS_to_use 20`, **2DTExS** |
+|---|---|---|
+| qué es | lattice (hotQCD) + HRG, interpolada a μ_B finito | EOS 2D con punto crítico tipo Ising (arXiv:2406.11610) |
+| estructura de fase | crossover en todo el plano (T, μ_B) | CP en (T, μ_B) ≈ (133, 400) MeV; línea de primer orden de ahí a ≈ (67, 700) MeV, donde la columna `chi` es la fracción de fase y c_s² cae a ~0.07 |
+| condiciones de carga | n_S = 0, n_Q = 0.4 n_B (impuestas en la tabla) | tabla 2D en (T, μ_B) sin n_S ni n_Q |
+| instalación | viene de fábrica en MUSIC (tablas en `EOS/neos_bqs/`) | `./apply_2dtexs.sh $MUSIC_DIR` (código + tabla de 41 MB vendorizados en `patches/2dtexs/`, §8.1) |
+| tablas | 7 archivos; cabecera `nb0 e0` / `dnb de Nnb Ne`, orden e externo y n_B interno; e, P en GeV/fm³, n_B en fm⁻³, T y μ en GeV | `EoS2DTExS.dat`, malla 500×500 en variables tilde: T̃ = C·e^{1/4}, μ̃_B = 5 n_B/T̃² (e, n_B en unidades naturales); columnas T, μ_B, P [GeV⁴], s, cs2, chi2, chi |
+
+**Cómo la lee MUSIC (2DTExS).** `eos_2dtexs.cpp` convierte (e, n_B) de
+MUSIC a (T̃, μ̃_B), interpola bilinealmente en la malla y devuelve T, P, μ_B
+y c_s² en las unidades de MUSIC (P de GeV⁴ a GeV/fm³ con 1/ħc³). Dos cosas a
+saber:
+
+- Fuera del rango de la tabla (T̃, μ̃_B) se **acotan al borde** sin aviso.
+- c_s² < 0 se pone a 0, y c_s² > 1 se pone a 1/3.
+
+**Diferencias entre las dos tablas lejos del CP.** Se compararon evaluando
+neos_bqs en los mismos (e, n_B) de 2DTExS
+(`music/BiBi_fluct_9GeV/scripts/00_compare_eos_tables.py`):
+
+- T coincide a 1–3 MeV.
+- P coincide a ≲2–5% para μ_B < 450 MeV.
+- **μ_B(e, n_B) difiere mucho**: neos_bqs da +30 a +180 MeV más que 2DTExS
+  a T > 180 MeV. La causa probable son las condiciones n_S = 0 y
+  n_Q = 0.4 n_B, que neos impone y 2DTExS no.
+
+La hidro solo usa P(e, n_B), así que la expansión es casi igual fuera de la
+región crítica. Pero iS3D toma el μ_B de la superficie, así que la química
+bariónica (p, p̄, Λ) **difiere entre las dos EOS por razones ajenas al CP**.
+Para aislar el efecto del CP:
+
+- comparar observables de mesones (π±);
+- normalizar por multiplicidad.
+
+**Calibración.** Con la misma IC, 2DTExS dio ~1.4× menos partículas que
+neos_bqs en las pruebas Bi+Bi. El `s_factor` (o los parámetros de
+deposición de 3dMCGlauber) **no se transfiere entre EOS**: hay que calibrar
+cada una por separado (§7, §8.1).
+
+**Estabilidad.** MUSIC con 2DTExS cruzando la línea de primer orden no
+está probado a gran escala. Una corrida que aborta (§8.1, `maximum energy
+density increased`) no se reemplaza a escondidas: se excluye y se
+documenta, y la tasa de fallos por EOS es en sí un resultado.
+
+**Uso.** Basta cambiar `EOS_to_use 14` ↔ `EOS_to_use 20` en el input de
+MUSIC; el resto de la cadena (iS3D `mode 8` `dimension 3`, afterburner) es
+idéntico. La comparación EOS × core/corona en Bi+Bi 5.8 GeV está en
+`music/BiBi_cascade_5.8GeV_corecorona/eos2x2_0-5/README.md`.
+
+---
+
+## 12. Core-corona: split por n_coll y por densidad local
+
+**Física.** En colisiones periféricas, y en la orilla de las centrales,
+parte de los nucleones participantes choca una sola vez (colisión rasante).
+Esa materia no forma un medio denso que termalice: se comporta como
+colisiones p+p independientes (**corona**). El resto (**core**) sí forma un
+fluido. Un modelo core-corona evoluciona el core con hidro y trata la corona
+como p+p, en vez de meter todo a la hidro. Esto cambia los yields, la
+química (supresión de extrañeza en la corona) y el tamaño de la fuente en
+femtoscopía: el core sale más chico que el sistema completo, y la corona es
+mucho más chica (R ≈ 2 fm contra ≈ 8.5 fm en Bi+Bi 5.8 GeV).
+
+El parche `patches/3dmcglauber_core_corona_split.patch` (aplicado por
+`install_3dmcglauber.sh`) clasifica cada **string QCD** de 3dMCGlauber
+según uno de dos criterios. Es estrictamente aditivo: con los parámetros en
+0 (default), la salida es idéntica a upstream.
+
+### 12.1 Criterio n_coll (Bozek/Petrovici)
+
+Un string es **core** si y solo si **los dos** nucleones de sus extremos
+tienen n_coll ≥ 2. Si cualquiera de los dos chocó una sola vez
+(n_coll = 1), es **corona**. Más colisiones nunca es corona. Se aplica igual
+a los strings de remanente del haz.
+
+```
+output_core_corona_split  1      # en el input de 3dMCGlauber
+```
+
+Escribe, además del `strings_event_N.dat` normal (sin cambios):
+
+| archivo | contenido |
+|---|---|
+| `strings_event_N_core.dat` | solo strings core, mismo formato |
+| `strings_event_N_corona.dat` | solo strings corona |
+| `strings_event_N_core_corona_tag.dat` | un 0/1 por línea, en el mismo orden que el archivo completo |
+
+Bi+Bi 5.8 GeV 0–5% (evento con N_part = 353): 793 strings = 542 core +
+251 corona.
+
+### 12.2 Criterio de densidad a-priori
+
+Alternativa independiente del n_coll: para cada string se calcula el
+espesor nuclear local T_A + T_B en su punto transverso de producción,
+sumando gaussianas de ancho σ = 0.4 fm centradas en los participantes (el
+mismo kernel que usa `MakeDensity::computeTATB`). Es core si
+T_A + T_B ≥ umbral.
+
+```
+output_corecorona_density_diag     1      # escribe _local_density.dat (diagnóstico)
+output_core_corona_density_split   1      # escribe el split por densidad
+core_corona_density_threshold      2.28   # fm^-2 (default)
+```
+
+Archivos:
+
+- `strings_event_N_local_density.dat`: un valor de T_A + T_B por string.
+- `_core_density.dat` / `_corona_density.dat`: el split por densidad.
+- `_core_corona_density_tag.dat`: el tag 0/1 correspondiente.
+
+El umbral 2.28 fm⁻² maximiza el acuerdo (κ de Cohen) con el split n_coll:
+κ = +0.264, con la meseta en 1.99–2.38 fm⁻², en la config Bi+Bi 5.8 GeV de
+producción. Los dos criterios están correlacionados pero **no** son
+equivalentes: coinciden en el 70.8% de los strings, y el 29% cambia de
+clase. A nivel de superficie MUSIC dieron el mismo dN/dy de π⁺ (51.3) en el
+piloto. El diagnóstico sirve para cruzar los dos tags string a string.
+
+### 12.3 Cómo se corre la cadena core-corona
+
+1. **IC:** 3dMCGlauber con `output_core_corona_split 1`. Los archivos
+   `_core`/`_corona` también salen con 30 columnas: recortarlos a 25 igual
+   que `generate_bibi_ic.sh` (§4):
+
+   ```bash
+   awk 'NF>=25{for(i=1;i<=25;i++) printf "%s%s",$i,(i<25?" ":"\n")}' \
+       strings_event_0_core.dat > strings_event_0_core_trim25.dat
+   ```
+
+   (las líneas `#` de cabecera también hay que conservarlas; ver
+   `generate_bibi_ic.sh`).
+2. **Core:** MUSIC modo 2 sobre `strings_event_N_core_trim25.dat`, luego
+   iS3D y afterburner, como cualquier corrida Bi+Bi.
+3. **Corona:** cada string corona se sustituye 1 a 1 por una colisión p+p
+   independiente de UrQMD en modo cascada (`pro 1 1`, `tar 1 1`,
+   `IMP 0.0 1.2`, misma √s_NN). La corona no depende de la IC hidro: solo
+   cambia cuántas colisiones p+p entran.
+4. **Combinar** core + corona por evento. Etiquetar el origen de cada
+   partícula si se quiere separar en femtoscopía.
+
+Los scripts de referencia (no vendorizados aquí, son específicos de esa
+campaña) están en `music/BiBi_cascade_5.8GeV/corecorona_test/`
+(`run_corona_driver.sh`, `generate_ic_corecorona_density.sh`) y
+`music/BiBi_cascade_5.8GeV_corecorona/eos2x2_0-5/` (los 4 brazos
+{sin split, core} × {neos_bqs, 2DTExS}).
+
+---
+
+## 13. Decaimientos post-UrQMD y corte DCA (`scripts/decay_post_urqmd.py`)
+
+UrQMD 3.4 (y 4.0) deja **estables** a η, K⁰_S y los hiperones (Λ, Σ, Ξ, Ω),
+aun con la tabla de hadrones correcta (§8.3, §8.4). Sus piones no están en
+el f19 final. Si se compara contra datos que sí los incluyen (STAR, que
+además aplica un corte DCA), hay que decaerlos fuera de UrQMD.
+
+Hacerlo después de UrQMD es exacto. Sus vidas medias (cτ de η ≈ 1.5·10⁵ fm,
+cτ de Σ⁰ ≈ 2.2·10⁴ fm, decaimientos débiles del orden de cm) son mucho
+mayores que el fireball, así que sus hijas nunca re-dispersan. Además no se
+tocan las tablas de transporte de UrQMD.
+
+```bash
+python3 scripts/decay_post_urqmd.py IN_native.f19 OUT_prefix \
+    [--pdg 211] [--seed N] [--dca-max 3.0] [--max-events N]
+```
+
+- **Entrada:** f19 **nativo** de UrQMD con todas las especies (sin
+  cabecera; por evento `evt npart b dummy` y filas
+  `idx pdg px py pz E m x y z t`, en GeV y fm). Solo se lee.
+- **Salidas** (OSCAR1997A, legibles por `be/` y por CRAB3), solo la
+  especie `--pdg`:
+
+  | archivo | contenido |
+  |---|---|
+  | `<out>.f19` | todos los piones: estado final de UrQMD más las hijas de decaimiento, sin corte |
+  | `<out>_dca.f19` | lo mismo con DCA < `--dca-max` cm (corte de traza primaria tipo STAR) |
+  | `<out>.tags` | por fila de `<out>.f19`: `evt pidx origin root_pdg mother_pdg dca_cm`; origin 0 = UrQMD, 1 = hija post-UrQMD |
+  | `<out>.stats` | contadores: decaimientos por especie, piones por origen, supervivencia al corte DCA |
+
+- **Vértice de decaimiento:** tiempo propio ~ Exp(cτ), desde el punto de
+  freeze-out del f19.
+- **DCA:** extrapolación en línea recta de la traza del pion al vértice
+  primario (el origen). **No** incluye la curvatura del campo magnético
+  (STAR 130 GeV: 0.25 T): es una aproximación.
+- **Cinemática:** 2 cuerpos isotrópico, 3 cuerpos por espacio fase (sin
+  elemento de matriz de Dalitz). Cadenas (Ω → Λ K → p π…) incluidas.
+- **Masas:** las propias de UrQMD para las hijas.
+- **BRs y cτ:** PDG 2024; los canales < ~1% se eliminan y el resto se
+  renormaliza.
+
+**Antes de usarlo en producción**, correr las pruebas de cierre:
+
+```bash
+python3 scripts/test_decay_post_urqmd.py      # debe terminar en "ALL OK"
+```
+
+Verifican la longitud de decaimiento (⟨desplazamiento⟩/βγ = cτ por especie),
+las BRs medidas contra las de entrada, la conservación de 4-momento y carga
+en cada decaimiento y cadena, y la geometría del DCA (radial = 0,
+tangencial = distancia al vértice).
+
+---
+
+## 14. De cero a análisis: ruta recomendada
+
+1. **Prerrequisitos** (§1) e **instalación** de todos los componentes con
+   las versiones fijas (§9):
+
+   ```bash
+   ./install_music.sh && ./apply_music_fixes.sh $MUSIC_DIR && ./apply_2dtexs.sh $MUSIC_DIR
+   ./install_3dmcglauber.sh      # Bi-209 + core-corona (§12)
+   ./install_urqmd.sh            # necesita ../urqmd-3.4.tar (§8.4)
+   ./install_is3d.sh             # 5 parches + hrg_eos 1 + 256 especies + variante 2+1D
+   ./install_afterburner.sh      # frr/tformseed + URQMD_RSEED, con autotest
+   ./install_crab3.sh
+   ```
+
+2. **Chequeos de instalación:**
+   - cascada UrQMD standalone contra el yield de referencia (§9,
+     `check_yield_urqmd.py`);
+   - `skills/hic-chain/checks/check_is3d_hrg.sh params $IS3D_DIR/iS3D_parameters.dat $IS3D_DIR/PDG/chosen_particles.dat`;
+   - `check_afterburner_seed.sh --bin $URQMD_AB <tus scripts>` (§10);
+   - `python3 scripts/test_decay_post_urqmd.py` (§13).
+
+3. **Elegir el régimen** y su configuración de iS3D:
+
+   | sistema | IC | MUSIC | iS3D |
+   |---|---|---|---|
+   | Au+Au 130/200 GeV | IP-Glasma 2+1D | `boost_invariant 1`, EOS 9 | `iS3D_parameters_2p1d.dat` (`dimension 2`) |
+   | Bi+Bi 5.8–9 GeV | 3dMCGlauber 3+1D (§4) | `boost_invariant 0`, EOS 14 o 20 (§11) | `iS3D_parameters.dat` (`dimension 3`) |
+
+   Las dos usan `mode 8`, `hrg_eos 1` y las 256 especies comunes.
+
+4. **Calibrar la multiplicidad** (§7) por EOS y energía, integrando con el
+   Jacobiano p_T (`ptdist.py` ya corregido). Revisar que MUSIC no abortó
+   (§8.1).
+
+5. **Producción:** MUSIC modo 2 → iS3D → `osc2u` → afterburner con
+   `URQMD_RSEED` única por chunk, salida f19 nativa. Después:
+   `check_is3d_hrg.sh f19 <f19>` (0 partículas pdg 0) y, para cascadas,
+   `check_b_range.sh`.
+
+6. **Post-proceso:** `scripts/decay_post_urqmd.py` (§13) si se compara con
+   datos que incluyen los decaimientos débiles y el corte DCA.
+
+7. **Análisis:**
+   - **Femtoscopía C2/C3:** CRAB3 (columna 1 = Q_inv real, §8.5) o `be/`
+     del repo `music` (`c3/code/be/`, unidades GeV/fm, §8.5).
+   - **Yields y espectros:** `ptdist.py` (salida de MUSIC modo 3/4) o
+     conteo directo sobre los f19.
+   - **Fluctuaciones de ⟨p_T⟩ por momentos:**
+     `music/BiBi_fluct_9GeV/` (IC pareadas entre las dos EOS, bootstrap
+     por IC completa).
+
+Reglas que evitan la mayoría de los problemas: corrida nueva = directorio
+nuevo (nunca sobrescribir una referencia), una semilla distinta por chunk,
+y correr los checks de §10 antes y después de cada campaña.

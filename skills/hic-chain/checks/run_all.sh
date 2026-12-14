@@ -15,5 +15,7 @@ fi
 "$C/check_crab3_qinv.sh" "$@" || rc=1
 "$C/check_afterburner_seed.sh" "$@" | grep -v ': ok' || true
 "$C/check_afterburner_seed.sh" "$@" > /dev/null || rc=1
+mapfile -t PAR < <(find "$@" -type f -name 'iS3D_parameters*.dat' 2>/dev/null)
+for f in "${PAR[@]}"; do "$C/check_is3d_hrg.sh" params "$f" || rc=1; done
 echo "run_all: $([ $rc -eq 0 ] && echo OK || echo FALLO)"
 exit $rc

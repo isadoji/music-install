@@ -39,3 +39,35 @@ Un archivo por evento `event_N.dat`: línea `# N` y luego filas
 
 `include_baryon 0` evita el bug bilineal (camino spline) pero solo vale con
 μ_B≈0. No usar a energías NICA.
+
+## Tabla de hadrones: `hrg_eos=1` + 256 especies comunes (obligatorio con UrQMD 3.4)
+
+El `iS3D_parameters.dat` instalado trae `hrg_eos = 2` (tabla SMASH, 444 especies,
+`PDG/chosen_particles.dat` = SMASH). UrQMD 3.4 (`pdg2ityp`) no conoce ~190 de esas
+especies (a₀(980) `9000211`, f₀(500) `9000221` m=0.8, π₁(1400), K₃*(1780), …): pasan
+el afterburner **sin decaer** y salen en el f19 con pdg 0, así que sus piones de
+decaimiento faltan; además provocan los `STOP 137` que cortan chunks.
+Medido en AuAu 130 `hotQCD_T150_1M` (2026-12-10): 36,228 partículas pdg 0 en la tarea
+000 (≈11/evento, contra 62 π⁺/evento).
+
+Configuración correcta, sin tocar la instalación compartida:
+- copia de `iS3D_parameters.dat` con `hrg_eos = 1` (lee `pdg-urqmd_v3.3+.dat` y
+  `deltaf_coefficients/vh/urqmd/`);
+- `PDG/chosen_particles.dat` = `chosen_particles_common_to_smash_urqmd.dat`
+  (256 especies, todas en la tabla UrQMD).
+En AuAu 130: `configs/iS3D_parameters_hrg1.dat` + `configs/chosen_particles_hrg1_common256.dat`,
+pasadas a `slurm_chain130.sh` (variables `IS3D_PARAMS`/`IS3D_CHOSEN`).
+
+Aparte, aun con la tabla correcta UrQMD deja estables η (ancho 0 en `blockres.f`),
+K⁰ y los hiperones: sus piones no aparecen. Hay que decaerlos fuera si se comparan
+con datos que los incluyen.
+
+## `dimension` debe coincidir con la superficie (2026-12-13)
+
+`dimension 3` toma la η_s de cada celda; en una superficie 2+1D boost-invariante
+(IP-Glasma + MUSIC `boost_invariant 1`) esa η_s es siempre 0 y **todos los hadrones
+salen en z=0** (AuAu 130: σ_z≈1.9 fm contra R_long≈7 fm; C2 con cola ancha). Toda la
+femtoscopía AuAu 130/200 previa al 2026-12-13 quedó inválida por esto.
+- 3+1D (Bi+Bi NICA): `dimension 3` (`iS3D_parameters.dat` instalado).
+- 2+1D (Au+Au RHIC): `dimension 2`, `y_cut 2`, `eta_cut 4`
+  (`iS3D_parameters_2p1d.dat`, lo deja `install_is3d.sh`).

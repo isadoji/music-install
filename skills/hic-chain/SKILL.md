@@ -37,6 +37,12 @@ referencia del código que vas a tocar **antes** de escribir nada.
 9. **Nunca sobrescribir corridas de referencia.** Corrida nueva = directorio
    nuevo. Backup (`cp`) antes de cualquier `--force` sobre una salida viva.
 10. **sbatch sin `--time`.** CPUs: ≤26 si el job debe caber en ambos nodos.
+11. **iS3D con `hrg_eos=1` y `chosen_particles_common_to_smash_urqmd.dat`
+    (256 especies)**, nunca la tabla SMASH (`hrg_eos=2`, default del
+    `iS3D_parameters.dat` instalado). Con SMASH, UrQMD 3.4 deja pasar sin
+    decaer las resonancias que no conoce (pdg 0 en el f19: faltan sus piones)
+    y aborta con `STOP 137`. Ya ocurrió dos veces (Bi+Bi 2026-09, AuAu 130
+    T150_1M 2026-12-10). Check: `check_is3d_hrg.sh` antes y después.
 
 ## Checks deterministas
 
@@ -50,6 +56,8 @@ $S/check_crab3_qinv.sh   <script(s) .py o directorio>
 $S/check_afterburner_seed.sh [--bin <dir_afterburner>] <script(s) o directorio>
 $S/check_ref_protected.sh <directorio de salida nuevo>...
 $S/check_b_range.sh      <f19|f14> <bmin> <bmax>     # después de correr
+$S/check_is3d_hrg.sh     params <iS3D_parameters.dat> [chosen_particles.dat]
+$S/check_is3d_hrg.sh     f19 <f19 nativo>            # después: 0 partículas pdg 0
 $S/run_all.sh            <directorio con scripts>   # urqmd + crab3 juntos
 ```
 

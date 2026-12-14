@@ -14,7 +14,7 @@ mode                          = 8 	 # mode for reading in freeze out information
 					 # 6: reads freezeout file from 2+1D viscous hydro (new public MUSIC boost invariant format)
 					 # 7: reads freezeout file from 2+1D viscous hydro (hic-eventgen format)
 
-hrg_eos				= 2	 # HRG equation of state (PDG/chosen_particles.dat MUST be subset of corresponding file)
+hrg_eos				= 1	 # HRG equation of state (PDG/chosen_particles.dat MUST be subset of corresponding file)
 					 # 1: reads pdg-urqmd_v3.3+.dat (goes up to n-2250)
 					 # 2: reads pdg_smash.dat (goes up to Υ(3S))
 					 # 3: reads pdg_box.dat (smash box: no decay info now, so can't do resdecays)

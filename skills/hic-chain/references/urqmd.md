@@ -42,6 +42,14 @@ deshabilitan.
 - Bug #1: convertir f14 → f19 metía un dip artificial en C2 cerca de
   q≈30 MeV/c. Bug #2: el wrapper del afterburner no sembraba `frr*`
   (corregido, no retroaplicado a AuAu200 viejo).
+- Bug "tformseed" (2026-12-11): el arreglo del Bug #2 sembraba `frr*` con
+  `r0` **ya retropropagado** por osc2u (`procev.f` lleva todo a tmin y guarda
+  el tiempo real en `tform`). Las partículas que no interactúan salían en
+  t=tmin, desplazadas −v·(tform−tmin). AuAu 130: 11% de π⁺, ~3 fm, efecto en C2
+  despreciable (R +0.9%). Bi+Bi 5.8: 39% de π⁺, ~6–8 fm: **todas las corridas
+  híbridas NICA previas están afectadas** (rehacer con replay del afterburner,
+  iS3D guardado). Fix: `patches/urqmd_afterburner_frr_seed.patch` (versión
+  nueva). Check rápido: en el f19 no debe haber un pico de partículas en t=tmin.
 
 Formato OSCAR1997A del f19: línea de evento con 4 campos
 (`evento npart b phi`), luego 11 campos por partícula
