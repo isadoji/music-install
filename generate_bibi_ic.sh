@@ -9,23 +9,23 @@
 # Example:
 #   ./generate_bibi_ic.sh initial/BiBi_9GeV_event0.dat 3 12345
 #
-# Qué hace:
-#   1. Corre 3dMCGlb.e con glauber_configs/BiBi_9GeV.input (b_max=2 fm,
-#      colisiones centrales) para generar <n_events> eventos.
-#   2. Selecciona el evento <event_index> (por defecto 0).
-#   3. Lo recorta a 25 columnas -- MUSIC public_stable
-#      (hydro_source_strings.cpp) espera máximo 25 columnas por string;
-#      el 3dMCGlauber actual escribe 30 (incluye campos nuevos de
-#      transporte de carga eléctrica Qe_l/Qe_r/eta_s_Qe_l/eta_s_Qe_r que
-#      la versión pública de MUSIC todavía no lee). Sin este recorte,
-#      MUSIC aborta con "the format of file...is wrong".
+# What it does:
+#   1. Runs 3dMCGlb.e with glauber_configs/BiBi_9GeV.input (b_max=2 fm,
+#      central collisions) to generate <n_events> events.
+#   2. Selects event <event_index> (default 0).
+#   3. Trims it to 25 columns: MUSIC public_stable
+#      (hydro_source_strings.cpp) expects at most 25 columns per string;
+#      current 3dMCGlauber writes 30 (it includes new electric-charge
+#      transport fields Qe_l/Qe_r/eta_s_Qe_l/eta_s_Qe_r that the public
+#      MUSIC version does not read yet). Without this trim MUSIC aborts
+#      with "the format of file...is wrong".
 #
-# El archivo resultante se usa directo como <initial_condition_file> en
-# run_music.sh, junto con configs/BiBi_9GeV.inp.
+# The resulting file is used directly as <initial_condition_file> in
+# run_music.sh, together with configs/BiBi_9GeV.inp.
 #
-# Nota: 3dMCGlb.e escribe su salida en el directorio desde el que corre
-# (busca ./tables/ ahí mismo), así que este script corre dentro de
-# GLAUBER_DIR y limpia los archivos temporales al terminar.
+# Note: 3dMCGlb.e writes its output in the directory it runs from (and looks
+# for ./tables/ there), so this script runs inside GLAUBER_DIR and cleans up
+# the temporary files at the end.
 
 set -euo pipefail
 
@@ -45,12 +45,12 @@ if [[ -z "$OUT_FILE" ]]; then
 fi
 
 if [[ ! -x "$GLAUBER_BIN" ]]; then
-    echo "ERROR: 3dMCGlb.e no encontrado en $GLAUBER_BIN"
-    echo "  Instálalo con: ./install_3dmcglauber.sh"
+    echo "ERROR: 3dMCGlb.e not found at $GLAUBER_BIN"
+    echo "  Install it with: ./install_3dmcglauber.sh"
     exit 1
 fi
 
-# resolver OUT_FILE a ruta absoluta ANTES de cambiar de directorio
+# resolve OUT_FILE to an absolute path BEFORE changing directory
 mkdir -p "$(dirname "$OUT_FILE")"
 OUT_FILE_ABS="$(realpath "$OUT_FILE" 2>/dev/null || echo "$(cd "$(dirname "$OUT_FILE")" && pwd)/$(basename "$OUT_FILE")")"
 
@@ -69,28 +69,28 @@ trap cleanup EXIT
 cd "$GLAUBER_DIR"
 
 echo "================================================"
-echo "  Generando IC Bi+Bi 9 GeV con 3dMCGlauber"
-echo "  Eventos: ${N_EVENTS}  Seed: ${SEED}"
+echo "  Generating Bi+Bi 9 GeV IC with 3dMCGlauber"
+echo "  Events: ${N_EVENTS}  Seed: ${SEED}"
 echo "================================================"
 ./3dMCGlb.e "$N_EVENTS" "$RUN_INPUT" "$SEED"
 
 EVENT_FILE="strings_event_${EVENT_INDEX}.dat"
 if [[ ! -f "$EVENT_FILE" ]]; then
-    echo "ERROR: 3dMCGlauber no generó $EVENT_FILE"
-    ls strings_event_*.dat 2>/dev/null || echo "  (no se generó ningún evento)"
+    echo "ERROR: 3dMCGlauber did not generate $EVENT_FILE"
+    ls strings_event_*.dat 2>/dev/null || echo "  (no event was generated)"
     exit 1
 fi
 
-# recorta a 25 columnas (las 2 líneas de encabezado se copian tal cual).
-# NF>=25: descarta lineas de string truncadas/malformadas que a veces
-# escribe 3dMCGlb.e (menos de 25 columnas) -- rellenarlas en vez de
-# descartarlas produce un archivo que MUSIC rechaza ("format ... wrong").
+# trim to 25 columns (the 2 header lines are copied as they are).
+# NF>=25: drops truncated/malformed string lines that 3dMCGlb.e sometimes
+# writes (fewer than 25 columns); padding them instead of dropping them
+# yields a file MUSIC rejects ("format ... wrong").
 head -2 "$EVENT_FILE" > "$OUT_FILE_ABS"
 tail -n +3 "$EVENT_FILE" | \
     awk 'NF>=25{for(i=1;i<=25;i++) printf "%s%s", $i, (i<25?" ":"\n")}
-        NF<25{print "WARN: linea malformada NF="NF" descartada" > "/dev/stderr"}' >> "$OUT_FILE_ABS"
+        NF<25{print "WARN: malformed line NF="NF" dropped" > "/dev/stderr"}' >> "$OUT_FILE_ABS"
 
 echo ""
-echo "  ✓ Condición inicial lista: ${OUT_FILE_ABS}"
-echo "    Úsala con:"
+echo "  ✓ Initial condition ready: ${OUT_FILE_ABS}"
+echo "    Use it with:"
 echo "      ./run_music.sh <run_name> configs/BiBi_9GeV.inp ${OUT_FILE_ABS}"

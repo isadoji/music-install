@@ -1,15 +1,15 @@
 #!/bin/bash
-# submit_jobs.sh — envía N eventos a SLURM
+# submit_jobs.sh: submits N events to SLURM
 #
-# Uso:
-#   ./submit_jobs.sh <N_eventos> <config> <IC_file> [prefijo]
+# Usage:
+#   ./submit_jobs.sh <N_events> <config> <IC_file> [prefix]
 #
-# Ejemplo (10 eventos con la misma condición inicial):
+# Example (10 events with the same initial condition):
 #   ./submit_jobs.sh 10 configs/200GeV_hotQCD.inp \
 #       ipglasma/200GeV/epsilon-u-Hydro-t0.4-0.dat 200GeV
 #
-# Nota: para estadística real se necesitan ICs diferentes por evento
-# (distintos archivos IP-Glasma con diferentes semillas aleatorias).
+# Note: real statistics need a different IC per event (different IP-Glasma
+# files with different random seeds).
 
 N="${1:-1}"
 CONFIG="$2"
@@ -17,14 +17,14 @@ IC_FILE="$3"
 PREFIX="${4:-run}"
 
 if [[ -z "$CONFIG" || -z "$IC_FILE" ]]; then
-    echo "Uso: $0 <N> <config> <IC_file> [prefijo]"
+    echo "Usage: $0 <N> <config> <IC_file> [prefix]"
     exit 1
 fi
 
-echo "Enviando ${N} jobs a SLURM..."
+echo "Submitting ${N} jobs to SLURM..."
 for i in $(seq -w 1 $N); do
     JOB_NAME="${PREFIX}_ev${i}"
-    # el directorio de --output debe existir antes de enviar el job
+    # the --output directory must exist before submitting the job
     mkdir -p "runs/${JOB_NAME}"
     JOB_ID=$(sbatch --job-name="$JOB_NAME" slurm_music.sh "$CONFIG" "$IC_FILE" | awk '{print $4}')
     echo "  Submitted: ${JOB_NAME}  (SLURM job ${JOB_ID})"
@@ -32,4 +32,4 @@ done
 
 echo ""
 echo "Monitor: squeue -u $USER"
-echo "Logs   : runs/<nombre>/music.log"
+echo "Logs   : runs/<name>/music.log"

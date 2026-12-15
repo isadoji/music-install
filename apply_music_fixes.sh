@@ -1,25 +1,24 @@
 #!/bin/bash
-# apply_music_fixes.sh — aplica parches generales a un MUSIC ya instalado
-# con install_music.sh (README §8.1):
+# apply_music_fixes.sh: applies general patches to a MUSIC already installed
+# with install_music.sh (README §8.1):
 #
-#   - freeze_pseudo.patch: quita un free(particleList) que cuelga en
-#     corridas grandes (Cooper-Frye con muchas partículas muestreadas).
-#   - read_in_parameters.patch: acepta EOS_to_use hasta 20 (necesario solo
-#     si vas a usar una EOS custom como 2DTExS — esa tabla y el código de
-#     la EOS en sí NO están vendorizados en este repo, hay que traerlos de
-#     otro checkout que ya los tenga).
-#   - hydro_source_strings_norm_clamp.patch: en compute_norm_for_strings(),
-#     un string con eta_s_right < eta_s_left (span invertido) hace que
-#     E_string_norm salga fuertemente negativo en vez de cercano a cero;
-#     el std::max(E_string_norm, small_eps) original es ciego al signo y
-#     termina usando small_eps, disparando it->norm a ~1e12-1e14. Se
-#     confirmó en IC de producción reales (6/656 strings, campaña Bi+Bi
-#     5.8 GeV). Fix: std::max(std::abs(E_string_norm), small_eps).
+#   - freeze_pseudo.patch: removes a free(particleList) that hangs in large
+#     runs (Cooper-Frye with many sampled particles).
+#   - read_in_parameters.patch: accepts EOS_to_use up to 20 (only needed for
+#     a custom EOS such as 2DTExS; the 2DTExS code and table are installed
+#     by apply_2dtexs.sh).
+#   - hydro_source_strings_norm_clamp.patch: in compute_norm_for_strings(),
+#     a string with eta_s_right < eta_s_left (reversed span) makes
+#     E_string_norm strongly negative instead of close to zero; the original
+#     std::max(E_string_norm, small_eps) is sign-blind and ends up using
+#     small_eps, blowing it->norm up to ~1e12-1e14. Confirmed on real
+#     production ICs (6/656 strings, Bi+Bi 5.8 GeV campaign).
+#     Fix: std::max(std::abs(E_string_norm), small_eps).
 #
-# Uso:
-#   ./apply_music_fixes.sh [directorio_MUSIC]
+# Usage:
+#   ./apply_music_fixes.sh [MUSIC_directory]
 #
-# Por defecto usa $MUSIC_DIR o $HOME/Software/MUSIC.
+# Uses $MUSIC_DIR or $HOME/Software/MUSIC by default.
 
 set -euo pipefail
 
@@ -27,13 +26,13 @@ MUSIC_DIR="${1:-${MUSIC_DIR:-$HOME/Software/MUSIC}}"
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 if [[ ! -d "$MUSIC_DIR/src" ]]; then
-    echo "ERROR: no se encontró $MUSIC_DIR/src"
-    echo "Uso: $0 /ruta/a/MUSIC"
+    echo "ERROR: not found: $MUSIC_DIR/src"
+    echo "Usage: $0 /path/to/MUSIC"
     exit 1
 fi
 
 echo "================================================"
-echo "  Aplicando fixes generales a MUSIC"
+echo "  Applying general fixes to MUSIC"
 echo "  MUSIC dir : $MUSIC_DIR"
 echo "================================================"
 
@@ -41,9 +40,9 @@ apply_one() {
     local name="$1" file="$2" patch="$3"
     if patch -p1 -d "$MUSIC_DIR" --dry-run -s < "$patch" >/dev/null 2>&1; then
         patch -p1 -d "$MUSIC_DIR" < "$patch"
-        echo "  ✓ $name aplicado"
+        echo "  ✓ $name applied"
     else
-        echo "  ! $name ya aplicado o conflicto — verificar manualmente ($file)"
+        echo "  ! $name already applied or conflict, check by hand ($file)"
     fi
 }
 
@@ -52,7 +51,7 @@ apply_one "read_in_parameters.patch"   "src/read_in_parameters.cpp"   "$PROJECT_
 apply_one "hydro_source_strings_norm_clamp.patch" "src/hydro_source_strings.cpp" "$PROJECT_DIR/patches/hydro_source_strings_norm_clamp.patch"
 
 echo ""
-echo "── Recompilando ──"
+echo "── Recompiling ──"
 BUILD_DIR="$MUSIC_DIR/build"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
@@ -61,5 +60,5 @@ make -j"$(nproc)" | tail -6
 
 echo ""
 echo "================================================"
-echo "  Listo."
+echo "  Done."
 echo "================================================"

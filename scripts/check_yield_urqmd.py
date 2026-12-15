@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Chequeo de yield dN/dy(pi+-, |y|<0.5) contra un valor de referencia
-(README §9: cascada UrQMD standalone, Bi+Bi central sqrt(s_NN)=5.8 GeV,
-target = 85.75 de Ayala et al. 2401.00619 Tabla 1, medido tambien en la
-propia corrida de referencia job 12333, 66670 eventos).
+"""Yield check dN/dy(pi+-, |y|<0.5) against a reference value
+(README §9: standalone UrQMD cascade, central Bi+Bi sqrt(s_NN)=5.8 GeV,
+target = 85.75 from Ayala et al. 2401.00619 Table 1, also measured in our
+own reference run, 66670 events).
 
-Lee los archivos nativos de UrQMD f19 (OSCAR1997A) producidos por
+Reads the native UrQMD f19 files (OSCAR1997A) produced by
 scripts/slurm_urqmd_cascade_array.sh / scripts/run_urqmd_cascade.sh
-(naming: urqmd_task_NNN.f19). Evento = linea de encabezado de 4 campos
-'iev npart b phi' seguida de npart lineas de particula de 11 campos
+(naming: urqmd_task_NNN.f19). Event = 4-field header line
+'iev npart b phi' followed by npart 11-field particle lines
 (idx pdg px py pz p0 m x y z t).
 
-Uso:
+Usage:
     check_yield_urqmd.py <outdir> [--ymax 0.5] [--target 85.75] [--tol 0.05]
 
---tol es la tolerancia relativa (5% por defecto) para el veredicto OK/FALLO
-frente a --target; si no se pasa --target, solo se imprime el resultado.
+--tol is the relative tolerance (5% by default) for the OK/FAIL verdict
+against --target; if --target is not given, the result is only printed.
 """
 import argparse
 import glob
@@ -29,7 +29,7 @@ def count_yields(outdir, ymax):
     cp, cm = [], []
     files = sorted(glob.glob(os.path.join(outdir, "urqmd_task_*.f19")))
     if not files:
-        sys.exit(f"ERROR: no se encontraron urqmd_task_*.f19 en {outdir}")
+        sys.exit(f"ERROR: no urqmd_task_*.f19 found in {outdir}")
     for fn in files:
         with open(fn) as f:
             for _ in range(3):
@@ -63,15 +63,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("outdir")
     ap.add_argument("--ymax", type=float, default=0.5)
-    ap.add_argument("--target", type=float, default=None, help="valor de referencia dN/dy(pi+)")
-    ap.add_argument("--tol", type=float, default=0.05, help="tolerancia relativa frente a --target")
+    ap.add_argument("--target", type=float, default=None, help="reference value dN/dy(pi+)")
+    ap.add_argument("--tol", type=float, default=0.05, help="relative tolerance against --target")
     args = ap.parse_args()
 
     cp, cm = count_yields(args.outdir, args.ymax)
     n = len(cp)
     w = 2 * args.ymax
 
-    print(f"eventos contados: {n}")
+    print(f"events counted: {n}")
     results = {}
     for name, c in (("pi+", cp), ("pi-", cm)):
         mean = c.mean() / w
@@ -82,9 +82,9 @@ def main():
     if args.target is not None:
         obs = results["pi+"]
         rel = abs(obs - args.target) / args.target
-        verdict = "OK" if rel <= args.tol else "FALLO"
-        print(f"\nComparacion vs target={args.target}: diff relativa = {rel*100:.1f}%  -> {verdict} (tol={args.tol*100:.0f}%)")
-        if verdict == "FALLO":
+        verdict = "OK" if rel <= args.tol else "FAIL"
+        print(f"\nComparison vs target={args.target}: relative diff = {rel*100:.1f}%  -> {verdict} (tol={args.tol*100:.0f}%)")
+        if verdict == "FAIL":
             sys.exit(1)
 
 

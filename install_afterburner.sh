@@ -1,45 +1,45 @@
 #!/bin/bash
-# install_afterburner.sh — instala el afterburner UrQMD de la cadena
+# install_afterburner.sh: installs the chain's UrQMD afterburner
 # (https://bitbucket.org/Chunshen1987/urqmd_afterburner: osc2u.e + urqmd.e,
-# UrQMD 3.4 que lee la lista de partículas de iS3D en vez de una colisión),
-# fijado al commit usado en producción (09eeac2) y con dos parches
+# UrQMD 3.4 reading the iS3D particle list instead of a collision), pinned to
+# the commit used in production (09eeac2) and with three patches
 # (README §8.4):
 #
-#   - urqmd_afterburner_frr_seed.patch: siembra frr0/frrx/frry/frrz con el
-#     punto de creación leído de la lista (la superficie de iS3D). Sin él,
-#     las partículas que no interactúan dentro del afterburner salen en el
-#     f19/f20 con posición de freeze-out (0,0,0,0) (Bug #2).
-#     Desde 2026-12-11 siembra con el tiempo de formación tform (osc2u
-#     retropropaga todo a tmin): sin eso quedaban en t=tmin, desplazadas
-#     -v*(tform-tmin) sobre su trayectoria (bug "tformseed").
-#   - urqmd_afterburner_burner_keep_f19.patch: quita `f19` de uqmd.burner
-#     (listar fNN SUPRIME esa salida; ver skills/hic-chain/references/urqmd.md).
-#     Los scripts de producción escriben su propio uqmd.burner, esto solo
-#     corrige el de ejemplo.
-#   - urqmd_afterburner_rseed_env.patch: semilla fija vía la variable de
-#     entorno URQMD_RSEED>0. En modo old-event (afterburner) `rsd` NO
-#     funciona: input() retorna antes de leer el burner (input.f:454), el
-#     burner se relee por evento en getoldevent, y para entonces uinit ya
-#     decidió fixedseed=.false.; cada evento re-siembra con time() en
-#     segundos (urqmd.f:66-68), así que procesos que arrancan en el mismo
-#     segundo comparten el flujo aleatorio (verificado: salidas idénticas
-#     byte a byte). Con URQMD_RSEED, salida reproducible; sin ella, igual
-#     que antes.
+#   - urqmd_afterburner_frr_seed.patch: seeds frr0/frrx/frry/frrz with the
+#     creation point read from the list (the iS3D surface). Without it,
+#     particles that do not interact inside the afterburner come out in the
+#     f19/f20 with freeze-out position (0,0,0,0) (Bug #2).
+#     Since 2026-12-11 it seeds with the formation time tform (osc2u
+#     back-propagates everything to tmin): without that they stayed at
+#     t=tmin, shifted by -v*(tform-tmin) along their trajectory
+#     ("tformseed" bug).
+#   - urqmd_afterburner_burner_keep_f19.patch: removes `f19` from uqmd.burner
+#     (listing fNN SUPPRESSES that output; see skills/hic-chain/references/urqmd.md).
+#     Production scripts write their own uqmd.burner; this only fixes the
+#     example one.
+#   - urqmd_afterburner_rseed_env.patch: fixed seed via the environment
+#     variable URQMD_RSEED>0. In old-event mode (afterburner) `rsd` does NOT
+#     work: input() returns before reading the burner (input.f:454), the
+#     burner is re-read per event in getoldevent, and by then uinit has
+#     already decided fixedseed=.false.; each event reseeds with time() in
+#     seconds (urqmd.f:66-68), so processes starting in the same second share
+#     the random stream (verified: byte-identical outputs). With URQMD_RSEED
+#     the output is reproducible; without it, same as before.
 #
-# Al final genera urqmd/tables.dat (tabla de anchos de decaimiento, binaria
-# "unformatted" = dependiente del sistema: se genera en la máquina destino,
-# no se copia).
+# At the end it generates urqmd/tables.dat (decay-width table, binary
+# "unformatted" = system dependent: it is generated on the target machine,
+# not copied).
 #
-# Fuente: clone de bitbucket en 09eeac2; si bitbucket no responde, usa la
-# copia vendorizada vendor/urqmd_afterburner-09eeac2.tar.gz (git archive del
-# mismo commit), así la instalación no depende de que el upstream siga vivo
-# (urqmd.org ya dejó de servir el tar 3.4). Al final corre un autotest que
-# falla si el binario ignora URQMD_RSEED.
+# Source: bitbucket clone at 09eeac2; if bitbucket does not answer, it uses
+# the vendored copy vendor/urqmd_afterburner-09eeac2.tar.gz (git archive of
+# the same commit), so the installation does not depend on upstream staying
+# alive (urqmd.org already stopped serving the 3.4 tar). At the end it runs a
+# self-test that fails if the binary ignores URQMD_RSEED.
 #
-# Uso:
-#   ./install_afterburner.sh [directorio_instalacion]
-# Por defecto instala en $HOME/Software/urqmd_afterburner.
-# Al final tendrás: <DIR>/osc2u/osc2u.e  <DIR>/urqmd/urqmd.e  <DIR>/urqmd/tables.dat
+# Usage:
+#   ./install_afterburner.sh [install_directory]
+# Installs into $HOME/Software/urqmd_afterburner by default.
+# At the end you will have: <DIR>/osc2u/osc2u.e  <DIR>/urqmd/urqmd.e  <DIR>/urqmd/tables.dat
 
 set -euo pipefail
 
@@ -50,99 +50,99 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 AB_VENDOR="$PROJECT_DIR/vendor/urqmd_afterburner-${AB_COMMIT}.tar.gz"
 
 echo "================================================"
-echo "  Instalando urqmd_afterburner (${AB_COMMIT})"
-echo "  Destino: ${AB_DIR}"
+echo "  Installing urqmd_afterburner (${AB_COMMIT})"
+echo "  Target: ${AB_DIR}"
 echo "================================================"
 
 missing=()
 for c in gfortran make patch; do command -v $c >/dev/null 2>&1 || missing+=("$c"); done
 if [[ ${#missing[@]} -gt 0 ]]; then
-    echo "ERROR: faltan dependencias: ${missing[*]}"; exit 1
+    echo "ERROR: missing dependencies: ${missing[*]}"; exit 1
 fi
 
-# ── 1. Fuente en el commit de producción ────────────────────────────────────
+# ── 1. Source at the production commit ────────────────────────────────────
 if [[ -d "$AB_DIR/.git" ]]; then
-    echo "  Ya existe un clone en $AB_DIR"
+    echo "  A clone already exists in $AB_DIR"
     git -C "$AB_DIR" checkout -q "$AB_COMMIT"
 elif [[ -f "$AB_DIR/urqmd/src/init.f" ]]; then
-    echo "  Ya existe una copia (vendorizada) en $AB_DIR"
+    echo "  A (vendored) copy already exists in $AB_DIR"
 else
     mkdir -p "$(dirname "$AB_DIR")"
     if command -v git >/dev/null 2>&1 && timeout 60 git clone -q "$AB_REPO" "$AB_DIR" 2>/dev/null; then
         git -C "$AB_DIR" checkout -q "$AB_COMMIT"
-        echo "  ✓ clonado de bitbucket (${AB_COMMIT})"
+        echo "  ✓ cloned from bitbucket (${AB_COMMIT})"
     else
         rm -rf "$AB_DIR"
-        echo "  bitbucket no disponible: uso la copia vendorizada $(basename "$AB_VENDOR")"
+        echo "  bitbucket not available: using the vendored copy $(basename "$AB_VENDOR")"
         mkdir -p "$AB_DIR"
         tar -xzf "$AB_VENDOR" -C "$AB_DIR" --strip-components=1
     fi
 fi
 
-# ── 2. Parches (idempotentes) ───────────────────────────────────────────────
+# ── 2. Patches (idempotent) ───────────────────────────────────────────────
 cd "$AB_DIR"
 PATCHED=0
 if grep -q "frrx(i)=rx(i)" urqmd/src/output.f; then
-    echo "  ✓ frr seed ya aplicado"
+    echo "  ✓ frr seed already applied"
 else
     patch -p1 < "$PROJECT_DIR/patches/urqmd_afterburner_frr_seed.patch"
-    echo "  ✓ frr seed aplicado"; PATCHED=1
+    echo "  ✓ frr seed applied"; PATCHED=1
 fi
 if grep -q "URQMD_RSEED" urqmd/src/init.f; then
-    echo "  ✓ URQMD_RSEED ya aplicado"
+    echo "  ✓ URQMD_RSEED already applied"
 else
     patch -p1 < "$PROJECT_DIR/patches/urqmd_afterburner_rseed_env.patch"
-    echo "  ✓ URQMD_RSEED aplicado"; PATCHED=1
+    echo "  ✓ URQMD_RSEED applied"; PATCHED=1
 fi
 if grep -qx "f19" urqmd/uqmd.burner; then
     patch -p1 < "$PROJECT_DIR/patches/urqmd_afterburner_burner_keep_f19.patch"
-    echo "  ✓ uqmd.burner: f19 ya no se suprime"
+    echo "  ✓ uqmd.burner: f19 no longer suppressed"
 else
-    echo "  ✓ uqmd.burner ya corregido"
+    echo "  ✓ uqmd.burner already fixed"
 fi
 
-# ── 3. Compilar ─────────────────────────────────────────────────────────────
-# El target de make es el propio urqmd.e: si existe, no recompila aunque
-# src/ haya cambiado. Tras parchar hay que borrarlo.
+# ── 3. Compile ─────────────────────────────────────────────────────────────
+# The make target is urqmd.e itself: if it exists, it is not rebuilt even if
+# src/ changed. After patching it must be deleted.
 [[ $PATCHED -eq 1 ]] && rm -f urqmd/urqmd.e osc2u/osc2u.e
-# Los GNUmakefile usan FC=f77 (default de make). En máquinas sin el alias
-# f77 (p. ej. itzalan, RHEL) falla con `f77: No such file or directory`:
-# se compila con gfortran explícito, que es lo que f77 es en Debian/Ubuntu.
+# The GNUmakefiles use FC=f77 (make's default). On machines without the f77
+# alias (e.g. RHEL) it fails with `f77: No such file or directory`: compile
+# with gfortran explicitly, which is what f77 is on Debian/Ubuntu.
 make -s FC=gfortran
-[[ -x osc2u/osc2u.e && -x urqmd/urqmd.e ]] || { echo "ERROR: faltan ejecutables"; exit 1; }
+[[ -x osc2u/osc2u.e && -x urqmd/urqmd.e ]] || { echo "ERROR: executables missing"; exit 1; }
 echo "  ✓ osc2u/osc2u.e  urqmd/urqmd.e"
 
 # ── 4. tables.dat ───────────────────────────────────────────────────────────
-# UrQMD la calcula y la escribe si no la encuentra. Se dispara con una
-# corrida con lista de entrada vacía (termina con error después de escribir
-# la tabla, eso es esperado).
+# UrQMD computes and writes it if it cannot find it. Triggered with a run on
+# an empty input list (it ends with an error after writing the table, that
+# is expected).
 if [[ -s urqmd/tables.dat ]]; then
-    echo "  ✓ tables.dat ya existe"
+    echo "  ✓ tables.dat already exists"
 else
-    echo "  Generando urqmd/tables.dat (un par de minutos)..."
+    echo "  Generating urqmd/tables.dat (a couple of minutes)..."
     T=$(mktemp -d)
     cp urqmd/urqmd.e urqmd/uqmd.burner "$T/"
     : > "$T/OSCAR.input"
     ( cd "$T" && URQMD_TAB=tables.dat ftn09=uqmd.burner ftn10=OSCAR.input ./urqmd.e > gen.log 2>&1 || true )
-    [[ -s "$T/tables.dat" ]] || { echo "ERROR: no se generó tables.dat (ver $T/gen.log)"; exit 1; }
+    [[ -s "$T/tables.dat" ]] || { echo "ERROR: tables.dat was not generated (see $T/gen.log)"; exit 1; }
     mv "$T/tables.dat" urqmd/tables.dat; rm -rf "$T"
-    echo "  ✓ tables.dat generado"
+    echo "  ✓ tables.dat generated"
 fi
 
-# ── 5. Autotest de la semilla ───────────────────────────────────────────────
-# El binario debe reconocer URQMD_RSEED (si no, los scripts de producción
-# abortan, pero mejor enterarse aquí). Corrida con lista vacía: basta con que
-# uinit imprima la semilla.
-grep -aq URQMD_RSEED urqmd/urqmd.e || { echo "ERROR: urqmd.e sin el parche URQMD_RSEED"; exit 1; }
+# ── 5. Seed self-test ───────────────────────────────────────────────
+# The binary must recognize URQMD_RSEED (otherwise production scripts abort,
+# but better to find out here). Run on an empty list: it is enough that
+# uinit prints the seed.
+grep -aq URQMD_RSEED urqmd/urqmd.e || { echo "ERROR: urqmd.e lacks the URQMD_RSEED patch"; exit 1; }
 T=$(mktemp -d)
 ln -s "$AB_DIR/urqmd/tables.dat" "$T/tables.dat"
 cp urqmd/urqmd.e urqmd/uqmd.burner "$T/"; : > "$T/OSCAR.input"
 ( cd "$T" && URQMD_RSEED=12345 URQMD_TAB=tables.dat ftn09=uqmd.burner ftn10=OSCAR.input ./urqmd.e > seed.log 2>&1 || true )
 if grep -aq "fixed random number" "$T/seed.log"; then
-    echo "  ✓ autotest: URQMD_RSEED reconocida"; rm -rf "$T"
+    echo "  ✓ self-test: URQMD_RSEED recognized"; rm -rf "$T"
 else
-    echo "ERROR: urqmd.e no reportó 'fixed random number' con URQMD_RSEED=12345 (ver $T/seed.log)"; exit 1
+    echo "ERROR: urqmd.e did not report 'fixed random number' with URQMD_RSEED=12345 (see $T/seed.log)"; exit 1
 fi
 
 echo ""
-echo "Listo: $AB_DIR"
+echo "Done: $AB_DIR"

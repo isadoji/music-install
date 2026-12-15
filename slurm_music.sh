@@ -2,29 +2,29 @@
 #SBATCH --job-name=MUSIC
 #SBATCH --output=runs/%x/slurm.log
 #SBATCH --error=runs/%x/slurm.log
-#SBATCH --cpus-per-task=6          # 6 threads por job → caben 2 simultáneos en 12 CPUs
+#SBATCH --cpus-per-task=6          # 6 threads per job → 2 fit at once on 12 CPUs
 #SBATCH --mem=8G
 #SBATCH --time=08:00:00
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Uso:
-#   mkdir -p runs/200GeV_ev001   # el directorio de --output debe existir ANTES
-#                                 # de enviar el job (SLURM abre el log al
-#                                 # arrancar, antes de que este script corra
-#                                 # su propio mkdir)
+# Usage:
+#   mkdir -p runs/200GeV_ev001   # the --output directory must exist BEFORE
+#                                 # submitting the job (SLURM opens the log at
+#                                 # start-up, before this script runs its own
+#                                 # mkdir)
 #   sbatch --job-name=200GeV_ev001 slurm_music.sh \
 #          configs/200GeV_hotQCD.inp \
 #          ipglasma/200GeV/epsilon-u-Hydro-t0.4-0.dat
 #
-# El run_name se toma de --job-name. Usa submit_jobs.sh para no tener que
-# hacer esto a mano por cada evento.
+# run_name is taken from --job-name. Use submit_jobs.sh to avoid doing this
+# by hand for each event.
 #
-# Partición: no se fija aquí a propósito (cada cluster tiene nombres
-# distintos: debug, fcfm, general...). Si tu sitio no tiene partición por
-# defecto, agrega --partition=<nombre> al comando sbatch, ej.:
-#   sbatch --partition=fcfm --job-name=200GeV_ev001 slurm_music.sh ...
+# Partition: deliberately not set here (each cluster has different names:
+# debug, general...). If your site has no default partition, add
+# --partition=<name> to the sbatch command, e.g.:
+#   sbatch --partition=general --job-name=200GeV_ev001 slurm_music.sh ...
 #
-# Para múltiples eventos:
+# For multiple events:
 #   ./submit_jobs.sh 10 configs/200GeV_hotQCD.inp \
 #       ipglasma/200GeV/epsilon-u-Hydro-t0.4-0.dat 200GeV
 # ──────────────────────────────────────────────────────────────────────────────
@@ -36,16 +36,16 @@ IC_FILE="$2"
 RUN_NAME="${SLURM_JOB_NAME}"
 MUSIC_DIR="${MUSIC_DIR:-$HOME/Software/MUSIC}"
 MUSIC_BIN="${MUSIC_DIR}/build/src/MUSIChydro"
-# $(dirname "$0") NO sirve aquí: sbatch copia este script a un directorio de
-# spool antes de ejecutarlo, así que "$0" ya no apunta al repo. SLURM sí
-# garantiza SLURM_SUBMIT_DIR = directorio desde donde llamaste a sbatch.
+# $(dirname "$0") does NOT work here: sbatch copies this script to a spool
+# directory before running it, so "$0" no longer points to the repo. SLURM
+# does guarantee SLURM_SUBMIT_DIR = directory sbatch was called from.
 PROJECT_DIR="${SLURM_SUBMIT_DIR}"
 RUN_DIR="${PROJECT_DIR}/runs/${RUN_NAME}"
 
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK}
 
 if [[ -z "$CONFIG" || -z "$IC_FILE" ]]; then
-    echo "Uso: sbatch --job-name=<nombre> slurm_music.sh <config> <IC_file>"
+    echo "Usage: sbatch --job-name=<name> slurm_music.sh <config> <IC_file>"
     exit 1
 fi
 
@@ -71,25 +71,25 @@ run_mode() {
         "$CONFIG" > "${RUN_DIR}/music_input"
 
     echo ""
-    echo "── Modo ${MODE} — $(date '+%H:%M:%S') ──────────────────────"
+    echo "── Mode ${MODE} — $(date '+%H:%M:%S') ──────────────────────"
     cd "${RUN_DIR}"
     ./MUSIChydro music_input >> "${RUN_DIR}/music.log" 2>&1
     local STATUS=$?
     if [ $STATUS -eq 0 ]; then
-        echo "=== Modo ${MODE} FINISHED OK  $(date '+%Y-%m-%d %H:%M:%S') ===" | tee -a "${RUN_DIR}/music.log"
+        echo "=== Mode ${MODE} FINISHED OK  $(date '+%Y-%m-%d %H:%M:%S') ===" | tee -a "${RUN_DIR}/music.log"
     else
-        echo "=== Modo ${MODE} FAILED (exit $STATUS)  $(date '+%Y-%m-%d %H:%M:%S') ===" | tee -a "${RUN_DIR}/music.log"
+        echo "=== Mode ${MODE} FAILED (exit $STATUS)  $(date '+%Y-%m-%d %H:%M:%S') ===" | tee -a "${RUN_DIR}/music.log"
         exit $STATUS
     fi
     cd "$PROJECT_DIR"
 }
 
-# Pipeline completo: evolución → espectros térmicos → decaimientos
+# Full pipeline: evolution → thermal spectra → decays
 run_mode 2
 run_mode 3
 run_mode 4
 
 echo ""
 echo "================================================"
-echo "=== PIPELINE COMPLETO OK  $(date '+%Y-%m-%d %H:%M:%S')  ==="
+echo "=== FULL PIPELINE OK  $(date '+%Y-%m-%d %H:%M:%S')  ==="
 echo "================================================"

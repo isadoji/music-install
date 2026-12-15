@@ -1,27 +1,27 @@
 #!/bin/bash
-# install_music.sh — instala MUSIC (https://github.com/MUSIC-fluid/MUSIC)
-# tal cual, SIN los parches de EOS 2DTExS de este repo (music_patches/).
-# Úsalo si solo quieres la física estándar (EOS_to_use 9, hotQCD lattice).
+# install_music.sh: installs MUSIC (https://github.com/MUSIC-fluid/MUSIC)
+# as is, WITHOUT this repo's 2DTExS EOS patches (see apply_2dtexs.sh).
+# Use it if you only want the standard physics (EOS_to_use 9, hotQCD lattice).
 #
-# Uso:
-#   ./install_music.sh [directorio_instalacion]
+# Usage:
+#   ./install_music.sh [install_directory]
 #
-# Por defecto instala en $HOME/Software/MUSIC. Puedes darle otra ruta:
+# Installs into $HOME/Software/MUSIC by default. You can give another path:
 #   ./install_music.sh /storage/software/MUSIC
 #
-# Qué hace:
-#   1. Verifica que estén las dependencias (g++, cmake, libgsl-dev, OpenMP)
-#      ANTES de compilar, para no terminar con un binario a medias.
-#   2. Clona MUSIC-fluid/MUSIC y fija el commit de producción MUSIC_COMMIT
-#      (1fd9f40, el de acaxees/doramilaje: los parches de apply_music_fixes.sh
-#      y apply_2dtexs.sh se generaron contra él; upstream ya avanzó a 85f4351
-#      y un clone sin fijar instalaba otra versión, visto en itzalan 2026-10-23).
-#   3. Compila con cmake + make, revisando el código de salida real de cada
-#      paso (nada de "make ... | tail -6": eso esconde errores de
-#      compilación reales detrás de un pipe que siempre sale con éxito).
-#   4. Confirma que el binario final existe y funciona.
+# What it does:
+#   1. Checks the dependencies (g++, cmake, libgsl-dev, OpenMP) BEFORE
+#      compiling, so you do not end up with a half-built binary.
+#   2. Clones MUSIC-fluid/MUSIC and checks out the production commit
+#      MUSIC_COMMIT (1fd9f40: the patches of apply_music_fixes.sh and
+#      apply_2dtexs.sh were generated against it; upstream has moved on to
+#      85f4351 and an unpinned clone installed another version, seen 2026-10-23).
+#   3. Compiles with cmake + make, checking the real exit code of each step
+#      (no "make ... | tail -6": that hides real compilation errors behind a
+#      pipe that always succeeds).
+#   4. Confirms that the final binary exists and works.
 #
-# Al final tendrás: <MUSIC_DIR>/build/src/MUSIChydro
+# At the end you will have: <MUSIC_DIR>/build/src/MUSIChydro
 
 set -euo pipefail
 
@@ -30,64 +30,64 @@ MUSIC_REPO="https://github.com/MUSIC-fluid/MUSIC.git"
 MUSIC_COMMIT="1fd9f40"
 
 echo "================================================"
-echo "  Instalando MUSIC (sin parches de EOS)"
-echo "  Destino: ${MUSIC_DIR}"
+echo "  Installing MUSIC (no EOS patches)"
+echo "  Target: ${MUSIC_DIR}"
 echo "================================================"
 
-# ── 1. Dependencias ──────────────────────────────────────────────────────────
+# ── 1. Dependencies ──────────────────────────────────────────────────────────
 echo ""
-echo "── Verificando dependencias ──"
+echo "── Checking dependencies ──"
 
 missing=()
 command -v g++    >/dev/null 2>&1 || missing+=("g++")
 command -v cmake  >/dev/null 2>&1 || missing+=("cmake")
 command -v git    >/dev/null 2>&1 || missing+=("git")
 
-# libgsl-dev: no basta con que exista libgsl.so en tiempo de ejecución
-# (eso lo trae libgsl28); cmake necesita los headers de desarrollo.
-# Si faltan, cmake compila "MUSIC sin GSL" en silencio y el binario queda
-# incompleto — esto ya nos pasó, así que lo verificamos explícitamente.
+# libgsl-dev: having libgsl.so at runtime is not enough (libgsl28 provides
+# that); cmake needs the development headers. If they are missing, cmake
+# silently builds "MUSIC without GSL" and the binary is incomplete; this
+# already happened to us, so it is checked explicitly.
 if ! echo '#include <gsl/gsl_version.h>' | \
         g++ -x c++ -E - >/dev/null 2>&1; then
     missing+=("libgsl-dev")
 fi
 
 if [[ ${#missing[@]} -gt 0 ]]; then
-    echo "ERROR: faltan dependencias: ${missing[*]}"
-    echo "  Instálalas con:"
+    echo "ERROR: missing dependencies: ${missing[*]}"
+    echo "  Install them with:"
     echo "    sudo apt update && sudo apt install -y ${missing[*]}"
     exit 1
 fi
-echo "  ✓ g++, cmake, git, libgsl-dev (headers) presentes"
+echo "  ✓ g++, cmake, git, libgsl-dev (headers) present"
 
-# ── 2. Clonar ────────────────────────────────────────────────────────────────
+# ── 2. Clone ────────────────────────────────────────────────────────────────
 echo ""
-echo "── Obteniendo código fuente ──"
+echo "── Getting the source code ──"
 if [[ -d "$MUSIC_DIR/.git" ]]; then
-    echo "  Ya existe un clone en $MUSIC_DIR"
+    echo "  A clone already exists in $MUSIC_DIR"
 else
     mkdir -p "$(dirname "$MUSIC_DIR")"
     git clone "$MUSIC_REPO" "$MUSIC_DIR"
 fi
 git -C "$MUSIC_DIR" checkout -q "$MUSIC_COMMIT"
-echo "  ✓ MUSIC en $(git -C "$MUSIC_DIR" log --oneline -1)"
+echo "  ✓ MUSIC at $(git -C "$MUSIC_DIR" log --oneline -1)"
 
-# ── 3. Compilar ───────────────────────────────────────────────────────────────
+# ── 3. Compile ───────────────────────────────────────────────────────────────
 echo ""
-echo "── Compilando ──"
+echo "── Compiling ──"
 BUILD_DIR="$MUSIC_DIR/build"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 
 CMAKE_LOG=$(mktemp)
 if ! cmake .. -DCMAKE_BUILD_TYPE=Release > "$CMAKE_LOG" 2>&1; then
-    echo "ERROR: cmake falló. Salida completa:"
+    echo "ERROR: cmake failed. Full output:"
     cat "$CMAKE_LOG"
     exit 1
 fi
 if ! grep -q "Found GSL" "$CMAKE_LOG"; then
-    echo "ERROR: cmake no encontró GSL pese a pasar la verificación anterior."
-    echo "  Revisa manualmente: $CMAKE_LOG"
+    echo "ERROR: cmake did not find GSL despite passing the previous check."
+    echo "  Check by hand: $CMAKE_LOG"
     exit 1
 fi
 grep -E "Found GSL|Found OpenMP|Build type" "$CMAKE_LOG"
@@ -95,26 +95,26 @@ rm -f "$CMAKE_LOG"
 
 MAKE_LOG=$(mktemp)
 if ! make -j"$(nproc)" > "$MAKE_LOG" 2>&1; then
-    echo "ERROR: make falló. Últimas 40 líneas:"
+    echo "ERROR: make failed. Last 40 lines:"
     tail -40 "$MAKE_LOG"
-    echo "  Log completo: $MAKE_LOG"
+    echo "  Full log: $MAKE_LOG"
     exit 1
 fi
 rm -f "$MAKE_LOG"
 
-# ── 4. Verificar binario ──────────────────────────────────────────────────────
+# ── 4. Check binary ──────────────────────────────────────────────────────
 MUSIC_BIN="$BUILD_DIR/src/MUSIChydro"
 if [[ ! -x "$MUSIC_BIN" ]]; then
-    echo "ERROR: compiló sin errores pero no se encuentra $MUSIC_BIN"
+    echo "ERROR: compiled without errors but cannot find $MUSIC_BIN"
     exit 1
 fi
 
 echo ""
 echo "================================================"
-echo "  ✓ MUSIC instalado y compilado correctamente"
-echo "  Binario: $MUSIC_BIN"
+echo "  ✓ MUSIC installed and compiled correctly"
+echo "  Binary: $MUSIC_BIN"
 echo ""
-echo "  Siguiente paso: exporta MUSIC_DIR y usa run_music.sh / slurm_music.sh"
-echo "  de este repo para lanzar corridas:"
+echo "  Next step: export MUSIC_DIR and use run_music.sh / slurm_music.sh"
+echo "  from this repo to launch runs:"
 echo "    export MUSIC_DIR=$MUSIC_DIR"
 echo "================================================"

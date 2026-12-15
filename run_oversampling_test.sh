@@ -1,14 +1,15 @@
 #!/bin/bash
-# run_oversampling_test.sh — prueba de flujo completo con oversampling:
-# genera N_SURFACES eventos Bi+Bi 9GeV independientes con MUSIC (modo 2,
-# resolucion smoke-test de configs/BiBi_9GeV.inp), y para cada surface.dat
-# corre iS3D x N_OVERSAMPLE -> osc2u -> UrQMD -> CRAB3 (afterburner
-# pipeline ya existente en music/crab_analysis/scripts, reusado tal cual).
+# run_oversampling_test.sh: full-flow test with oversampling: generates
+# N_SURFACES independent Bi+Bi 9 GeV events with MUSIC (mode 2, smoke-test
+# resolution of configs/BiBi_9GeV.inp), and for each surface.dat runs
+# iS3D x N_OVERSAMPLE -> osc2u -> UrQMD -> CRAB3 (afterburner pipeline from
+# the separate analysis repo, music/crab_analysis/scripts, reused as is;
+# set PIPELINE_SCRIPTS to point to your copy).
 #
-# Corre MUSIC de forma SINCRONA (a diferencia de run_music.sh, que lanza en
-# background con nohup) para poder medir el tiempo real de cada etapa.
+# Runs MUSIC SYNCHRONOUSLY (unlike run_music.sh, which launches in the
+# background with nohup) to measure the real time of each stage.
 #
-# Uso: ./run_oversampling_test.sh [n_surfaces] [n_oversample] [n_workers] [chunk]
+# Usage: ./run_oversampling_test.sh [n_surfaces] [n_oversample] [n_workers] [chunk]
 
 set -euo pipefail
 
@@ -22,7 +23,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MUSIC_DIR="${MUSIC_DIR:-$HOME/Software/MUSIC}"
 MUSIC_BIN="${MUSIC_DIR}/build/src/MUSIChydro"
 CONFIG="${PROJECT_DIR}/configs/BiBi_9GeV.inp"
-PIPELINE_SCRIPTS="/home/isadoji/github/music/crab_analysis/scripts"
+PIPELINE_SCRIPTS="${PIPELINE_SCRIPTS:-$HOME/github/music/crab_analysis/scripts}"
 
 TEST_DIR="${PROJECT_DIR}/runs/oversampling_test"
 mkdir -p "${TEST_DIR}/ic"
@@ -38,13 +39,13 @@ for ((s=0; s<N_SURFACES; s++)); do
     RUN_NAME="ovs_ev${s}"
     RUN_DIR="${PROJECT_DIR}/runs/${RUN_NAME}"
 
-    echo "== surface ${s}/${N_SURFACES}: generando IC (seed=${SEED}) ==" | tee -a "$SUMMARY"
+    echo "== surface ${s}/${N_SURFACES}: generating IC (seed=${SEED}) ==" | tee -a "$SUMMARY"
     IC_T0=$(date +%s)
     "${PROJECT_DIR}/generate_bibi_ic.sh" "$IC_FILE" 1 "$SEED" 0 > "${TEST_DIR}/ic_gen_${s}.log" 2>&1
     IC_T1=$(date +%s)
     echo "  ic_wall_s=$((IC_T1-IC_T0))" | tee -a "$SUMMARY"
 
-    echo "== surface ${s}: MUSIC modo 2 (smoke-test resolution) ==" | tee -a "$SUMMARY"
+    echo "== surface ${s}: MUSIC mode 2 (smoke-test resolution) ==" | tee -a "$SUMMARY"
     mkdir -p "$RUN_DIR"
     ln -sf "${MUSIC_DIR}/EOS"    "${RUN_DIR}/EOS"
     ln -sf "${MUSIC_DIR}/tables" "${RUN_DIR}/tables"
@@ -62,7 +63,7 @@ for ((s=0; s<N_SURFACES; s++)); do
 
     SURFACE_FILE="${RUN_DIR}/surface.dat"
     if [[ ! -s "$SURFACE_FILE" ]]; then
-        echo "  ERROR: surface.dat no generado para ${RUN_NAME}, se omite oversampling" | tee -a "$SUMMARY"
+        echo "  ERROR: surface.dat not generated for ${RUN_NAME}, skipping oversampling" | tee -a "$SUMMARY"
         continue
     fi
 
@@ -78,4 +79,4 @@ done
 TOTAL_T1=$(date +%s)
 echo "TOTAL_wall_s=$((TOTAL_T1-TOTAL_T0))" | tee -a "$SUMMARY"
 echo "end=$(date '+%Y-%m-%d %H:%M:%S')" >> "$SUMMARY"
-echo "== run_oversampling_test.sh done. Ver ${SUMMARY} =="
+echo "== run_oversampling_test.sh done. See ${SUMMARY} =="

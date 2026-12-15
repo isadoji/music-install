@@ -9,484 +9,489 @@
 \usepackage{siunitx}
 \usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
 \usepackage{xcolor}
-\usepackage[spanish]{babel}
-\decimalpoint % mantener 0.4 en vez de 0,4 (default de babel-spanish)
+\usepackage[english]{babel}
 \usepackage[utf8]{inputenc}
 \usepackage{enumitem}
 \usepackage{fancyvrb}
 
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 
-\title{Instalación desde cero de la cadena completa\\
+\title{Installing the full chain from scratch\\
 MUSIC $\to$ IP-Glasma/3dMCGlauber $\to$ iS3D $\to$ UrQMD $\to$ CRAB3/\texttt{be}\\
-\large Checklist con bugs corregidos, para un checkout nuevo en \texttt{xook}}
+\large Checklist with the bugs already fixed, for a new checkout}
 \author{Bi+Bi correlations campaign}
-\date{2026-09-30}
+\date{2026-09-30 (English version 2026-12-14)}
 
 \begin{document}
 \maketitle
 
-\section{Alcance}
+\section{Scope}
 
-Esta guía consolida en una sola lista, en orden de ejecución, todos los
-bugs de instalación/ejecución ya encontrados y corregidos a lo largo de las
-campañas Bi+Bi 5.8/7.7/9~GeV y AuAu 130/200~GeV (fuente:
-\texttt{music-install/README.md} \S8, y los README de
-\texttt{music/BiBi\_cascade\_*GeV/}), pensada para levantar la cadena
-completa en una máquina nueva (\texttt{xook}) sin redescubrir cada uno por
-separado. Cierra con un chequeo de sanidad end-to-end: reproducir el
-\emph{yield} de referencia Bi+Bi $\sqrt{s_{NN}}=5.8$~GeV medido con una
-cascada UrQMD standalone, que es el número contra el que se calibra toda la
-cadena hidro en esa energía.
+This guide collects in a single list, in execution order, all the
+installation and run-time bugs already found and fixed during the Bi+Bi
+5.8/7.7/9~GeV and AuAu 130/200~GeV campaigns (source:
+\texttt{music-install/README.md} \S8). It is meant to bring up the full chain
+on a new machine without rediscovering each bug separately. It ends with an
+end-to-end sanity check: reproducing the reference Bi+Bi
+$\sqrt{s_{NN}}=5.8$~GeV \emph{yield} measured with a standalone UrQMD
+cascade, which is the number the whole hydro chain is calibrated against at
+that energy.
 
-No repite el contenido físico/metodológico de los status reports ya
-existentes (\texttt{status\_report\_bibi58\_cascade.tex},
-\texttt{status\_urqmd\_crab3.tex}) — esta es una guía operativa de
-instalación.
+It does not repeat the physics or methodology of the status reports: this is
+an operational installation guide. Throughout, \texttt{\$PREFIX} stands for
+the directory where you install the codes (e.g.\ \texttt{\$HOME/Software} or a
+shared group directory).
 
-\section{Prerrequisitos del sistema}
+\section{System prerequisites}
+\label{sec:prereq}
 
 \begin{longtable}{L{4cm}L{5cm}L{6cm}}
 \toprule
-Paquete & Para qué & Instalación (Ubuntu/Debian) \\
+Package & What for & Installation (Ubuntu/Debian) \\
 \midrule
 \endhead
-\texttt{g++} / \texttt{gfortran} & compilar MUSIC (C++) y UrQMD (Fortran legacy) & incluidos en \texttt{build-essential} + \texttt{gfortran} \\
-\texttt{cmake} & build de MUSIC & \texttt{sudo apt install cmake} \\
-\texttt{git} & clonar los repos & \texttt{sudo apt install git} \\
-\texttt{libgsl-dev} & interpolación (MUSIC) & \texttt{sudo apt install libgsl-dev} \\
+\texttt{g++} / \texttt{gfortran} & compile MUSIC (C++) and UrQMD (legacy Fortran) & included in \texttt{build-essential} + \texttt{gfortran} \\
+\texttt{cmake} & MUSIC build & \texttt{sudo apt install cmake} \\
+\texttt{git} & clone the repos & \texttt{sudo apt install git} \\
+\texttt{libgsl-dev} & interpolation (MUSIC) & \texttt{sudo apt install libgsl-dev} \\
 Python 3 + \texttt{numpy}/\texttt{numba}/\texttt{matplotlib} & yields, \texttt{be/} (C2/C3), plots & \texttt{sudo apt install python3 python3-numpy python3-matplotlib}, \texttt{pip install numba} \\
 \bottomrule
 \end{longtable}
 
-\textbf{Ojo con \texttt{libgsl-dev} específicamente}: si solo está la
-librería en tiempo de ejecución (\texttt{libgsl28}) pero no los headers,
-\texttt{cmake} compila MUSIC igual pero \emph{sin GSL y sin avisar con un
-error fuerte} — el binario queda incompleto y falla de formas confusas más
-adelante. Verificar esto explícitamente antes de compilar (o dejar que
-\texttt{install\_music.sh} lo haga).
+\textbf{Watch out for \texttt{libgsl-dev} specifically}: if only the
+run-time library (\texttt{libgsl28}) is present but not the headers,
+\texttt{cmake} still compiles MUSIC but \emph{without GSL and without a hard
+error}: the binary is incomplete and fails in confusing ways later. Check this
+explicitly before compiling (or let \texttt{install\_music.sh} do it). On a
+cluster, also check that the compute nodes (not only the login node) have
+\texttt{libgsl}; otherwise ship the shared libraries next to the binary.
 
 \section{MUSIC (core)}
+\label{sec:music}
 
 \begin{enumerate}[leftmargin=*]
-  \item Clonar e instalar:
+  \item Clone and install:
 \begin{Verbatim}[fontsize=\small]
 git clone https://github.com/isadoji/music-install.git
 cd music-install
-./install_music.sh /software/mexnica/MUSIC/music
-export MUSIC_DIR=/software/mexnica/MUSIC/music # agregar a .bashrc
+./install_music.sh $PREFIX/MUSIC/music
+export MUSIC_DIR=$PREFIX/MUSIC/music   # add to .bashrc
 \end{Verbatim}
-  \item \textbf{Aplicar parches conocidos antes de dar por buena la
-  instalación}
-  \begin{Verbatim}[fontsize=\small]
-  ./apply_music_fixes.sh /software/mexnica/MUSIC/music
+  \item \textbf{Apply the known patches before trusting the installation}
+\begin{Verbatim}[fontsize=\small]
+./apply_music_fixes.sh $PREFIX/MUSIC/music
 \end{Verbatim}
-  (\texttt{patches/},este repo):
+  (\texttt{patches/}, this repo):
   \begin{itemize}
-    \item \texttt{freeze\_pseudo.patch} --- evita que \texttt{free(particleList)}
-      cuelgue en corridas grandes de \texttt{freeze\_pseudo.cpp} (bug de
-      limpieza de memoria de MUSIC upstream al final del freeze-out).
-    \item \texttt{read\_in\_parameters.patch} --- necesario si se va a usar
-      \texttt{EOS\_to\_use 20} (2DTExS): \\el \texttt{read\_in\_parameters.cpp}
-      de MUSIC stock solo acepta EOS $\le 14$ de fábrica y rechaza el input
-      sin este parche.
+    \item \texttt{freeze\_pseudo.patch}: prevents \texttt{free(particleList)}
+      from hanging in large runs of \texttt{freeze\_pseudo.cpp} (upstream
+      MUSIC memory-cleanup bug at the end of freeze-out).
+    \item \texttt{read\_in\_parameters.patch}: needed to use
+      \texttt{EOS\_to\_use 20} (2DTExS); the stock
+      \texttt{read\_in\_parameters.cpp} only accepts EOS $\le 14$ and rejects
+      the input without this patch.
+    \item The \texttt{abs(E\_string\_norm)} clamp in
+      \texttt{compute\_norm\_for\_strings()}: without it, strings with a
+      reversed rapidity span get a normalization of $\sim10^{12}$ and
+      contaminate the energy source.
   \end{itemize}
-  \item \textbf{2DTExS (\texttt{EOS\_to\_use 20})} --- EOS custom, ya
-  vendorizada en este repo (\texttt{patches/2dtexs/}): archivos nuevos
-  \texttt{eos\_2dtexs.h}/\texttt{eos\_2dtexs.cpp}, los reemplazos completos
-  \texttt{eos.cpp}/\texttt{CMakeLists.txt} (los stock de MUSIC no registran
-  la EOS 20) y la tabla \texttt{EoS2DTExS.dat} (41~MB, checksum verificado
-  contra el original de \texttt{epos/src/MSt/}). Ya no depende de un
-  checkout aparte de \texttt{epos/} al lado. Instalar con:
+  \item \textbf{2DTExS (\texttt{EOS\_to\_use 20})}: custom EOS, already
+  vendored in this repo (\texttt{patches/2dtexs/}): new files
+  \texttt{eos\_2dtexs.h}/\texttt{eos\_2dtexs.cpp}, full replacements of
+  \texttt{eos.cpp}/\texttt{CMakeLists.txt} (the stock ones do not register
+  EOS 20) and the table \texttt{EoS2DTExS.dat} (41~MB, checksum verified
+  against the EPOS4 original). Install with:
 \begin{Verbatim}[fontsize=\small]
-./apply_2dtexs.sh /software/mexnica/MUSIC/music
+./apply_2dtexs.sh $PREFIX/MUSIC/music
 \end{Verbatim}
-  Este script hace todo en un solo paso: copia los archivos nuevos, reemplaza
-  \texttt{eos.cpp}/\texttt{CMakeLists.txt}, aplica
-  \texttt{freeze\_pseudo.patch} y \texttt{read\_in\_parameters.patch} (si ya
-  se corrió \texttt{apply\_music\_fixes.sh} antes, los detecta ya aplicados
-  y no falla), copia la tabla a \texttt{\$MUSIC\_DIR/EOS/2DTExS/} y
-  recompila. Si solo se necesita la física estándar (\texttt{EOS\_to\_use 9},
-  hotQCD) no hace falta correr este paso --- basta con
-  \texttt{apply\_music\_fixes.sh} del punto anterior.
-  \item Gotchas menores ya manejados automáticamente por los scripts de
-  \texttt{music-install} (no requieren acción, se listan para referencia):
-  directorio de \texttt{--output} de SLURM debe existir antes de
-  \texttt{sbatch} (\texttt{mkdir -p runs/<nombre>}); \texttt{min\_pt 0.01}
-  en vez de \texttt{0} exacto (evita el crash de GSL
-  \texttt{x values must be strictly increasing}); \texttt{./outputs} se
-  crea antes de modo~3; symlinks de \texttt{EOS/}/\texttt{tables/} en el
-  directorio de la corrida.
+  This script does everything in one step: copies the new files, replaces
+  \texttt{eos.cpp}/\texttt{CMakeLists.txt}, applies
+  \texttt{freeze\_pseudo.patch} and \texttt{read\_in\_parameters.patch} (if
+  \texttt{apply\_music\_fixes.sh} was already run, it detects them as applied
+  and does not fail), copies the table to \texttt{\$MUSIC\_DIR/EOS/2DTExS/}
+  and recompiles. If you only need standard physics (\texttt{EOS\_to\_use 9},
+  hotQCD) this step is not needed: \texttt{apply\_music\_fixes.sh} from the
+  previous item is enough.
+  \item Minor gotchas already handled automatically by the
+  \texttt{music-install} scripts (no action required, listed for reference):
+  the SLURM \texttt{--output} directory must exist before \texttt{sbatch}
+  (\texttt{mkdir -p runs/<name>}); \texttt{min\_pt 0.01} instead of an exact
+  \texttt{0} (avoids the GSL crash \texttt{x values must be strictly
+  increasing}); \texttt{./outputs} is created before mode~3; symlinks to
+  \texttt{EOS/}/\texttt{tables/} in the run directory.
 \end{enumerate}
 
-\section{Condiciones iniciales --- IP-Glasma / 3dMCGlauber}
+\section{Initial conditions: IP-Glasma / 3dMCGlauber}
+\label{sec:ic}
 
-Para Bi+Bi a energías bajas (NICA/BES: 5.8, 7.7, 9~GeV) usar
-\textbf{3dMCGlauber} (\texttt{Initial\_profile 13}), no IP-Glasma (que no
-tiene descripción nativa de bariones netos y no aplica a estas energías).
+For Bi+Bi at low energies (NICA/BES: 5.8, 7.7, 9~GeV) use
+\textbf{3dMCGlauber} (\texttt{Initial\_profile 13}), not IP-Glasma (which has
+no native description of net baryons and does not apply at these energies).
 
 \begin{enumerate}[leftmargin=*]
-  \item Instalar y parchar el núcleo de Bi-209 (no viene de fábrica):
+  \item Install and patch in the Bi-209 nucleus (not included upstream):
 \begin{Verbatim}[fontsize=\small]
-./install_3dmcglauber.sh /software/mexnica/MUSIC/3dMCGlauber
-                            # aplica patches/3dmcglauber_add_bi_nucleus.patch
-export GLAUBER_DIR=/software/mexnica/MUSIC/3dMCGlauber
+./install_3dmcglauber.sh $PREFIX/MUSIC/3dMCGlauber
+                            # applies patches/3dmcglauber_add_bi_nucleus.patch
+export GLAUBER_DIR=$PREFIX/MUSIC/3dMCGlauber
 \end{Verbatim}
-  El parche agrega la parametrización de Bi-209 ($R=6.96$~fm, $a=0.537$~fm,
-  convención arXiv:2401.00619).
-  \item \textbf{Recortar la salida a 25 columnas} antes de pasarla a MUSIC:
-  la versión instalada de 3dMCGlauber escribe 30 columnas
-  (\texttt{strings\_event\_N.dat}, incluye campos de transporte de carga
-  eléctrica que MUSIC \texttt{public\_stable} todavía no lee). Sin el
-  recorte, MUSIC aborta con \texttt{the format of file...is wrong}. Usar
-  \texttt{generate\_bibi\_ic.sh} (ya hace el recorte), no la salida cruda de
-  \texttt{3dMCGlb.e} directamente.
-  \item \texttt{Include\_Rhob\_Yes\_1\_No\_0 1} es \textbf{obligatorio} a
-  estas energías (frenado bariónico grande, $\mu_B$ finito), junto con una
-  EOS que dependa de $\mu_B$ (\texttt{EOS\_to\_use 14}, \texttt{neos\_bqs},
-  o \texttt{EOS\_to\_use 20} si ya se aplicó el parche de 2DTExS de la
-  sección anterior) --- nunca combinar el flag con una EOS a $\mu_B=0$
-  (\texttt{EOS\_to\_use 2}/hotQCD), sería inconsistente.
-  \item Si se usa IP-Glasma en algún punto de comparación (p.\ ej.\ el
-  benchmark a 200~GeV): confirmar que existe
-  \texttt{nucleusConfigurations/<núcleo>.bin.in} \emph{antes} de correr ---
-  su ausencia no da un error claro, produce un \textbf{loop infinito} que
-  parece un OOM (consume 24--64--195~GB sin terminar). Con el archivo
-  presente el uso real es $\sim$1.2~GB, $\sim$8~min. Además fijar
-  \texttt{maxtime 0.4} explícitamente (\texttt{0.6} genera
-  \texttt{epsilon-u-Hydro-t0.6-0.dat}, no el \texttt{t0.4} que esperan los
-  scripts downstream); builds recientes además renombraron la salida a
-  \texttt{epsilon-u-Hydro-TauHydro-0.dat}.
+  The patch adds the Bi-209 parametrization ($R=6.96$~fm, $a=0.537$~fm,
+  convention of arXiv:2401.00619).
+  \item \textbf{Trim the output to 25 columns} before passing it to MUSIC:
+  the installed version of 3dMCGlauber writes 30 columns
+  (\texttt{strings\_event\_N.dat}, it includes electric-charge transport
+  fields that MUSIC \texttt{public\_stable} does not read yet). Without the
+  trim, MUSIC aborts with \texttt{the format of file...is wrong}. Use
+  \texttt{generate\_bibi\_ic.sh} (it already trims), not the raw output of
+  \texttt{3dMCGlb.e}.
+  \item \texttt{Include\_Rhob\_Yes\_1\_No\_0 1} is \textbf{mandatory} at these
+  energies (large baryon stopping, finite $\mu_B$), together with a
+  $\mu_B$-dependent EOS (\texttt{EOS\_to\_use 14}, \texttt{neos\_bqs}, or
+  \texttt{EOS\_to\_use 20} once the 2DTExS patch of the previous section is
+  applied). Never combine the flag with a $\mu_B=0$ EOS
+  (\texttt{EOS\_to\_use 2}/hotQCD): it would be inconsistent.
+  \item If IP-Glasma is used for a comparison point (e.g.\ the 200~GeV
+  benchmark): check that \texttt{nucleusConfigurations/<nucleus>.bin.in}
+  exists \emph{before} running. Its absence gives no clear error; it produces
+  an \textbf{infinite loop} that looks like an OOM (it eats 24, 64, 195~GB
+  without finishing). With the file present the real usage is
+  $\sim$1.2~GB, $\sim$8~min. Also set \texttt{maxtime 0.4} explicitly
+  (\texttt{0.6} writes \texttt{epsilon-u-Hydro-t0.6-0.dat}, not the
+  \texttt{t0.4} expected by the downstream scripts); recent builds also
+  renamed the output to \texttt{epsilon-u-Hydro-TauHydro-0.dat}.
 \end{enumerate}
 
-\section{iS3D --- muestreo de partículas sobre la superficie de freeze-out}
+\section{iS3D: particle sampling on the freeze-out surface}
+\label{sec:is3d}
 
 \begin{enumerate}[leftmargin=*]
-  \item Clonar, parchar y compilar con
+  \item Clone, patch and compile with
 \begin{Verbatim}[fontsize=\small]
-./install_is3d.sh /software/mexnica/MUSIC/iS3D
+./install_is3d.sh $PREFIX/MUSIC/iS3D
 \end{Verbatim}
-  (este repo) --- ya aplica el parche crítico de abajo automáticamente.
-  \item \textbf{Aplicar el parche crítico de \texttt{deltafReader.cpp} antes
-  de usarlo para física con bariones.} Bug: \texttt{Deltaf\_Data::calculate\_
-  bilinear} indexa la tabla $\delta f$ como \texttt{f\_data[iT][imuB]}, pero
-  el loader la guarda como \texttt{f\_data[iB][iT]} (ejes transpuestos). Con
-  \texttt{include\_baryon 1}, \emph{todo} coeficiente $\delta f$ (F, G,
-  $\beta_{\rm bulk}$, $\beta_V$, $\beta_\pi$) se lee de la celda equivocada
-  ---puede además leer fuera de rango si \texttt{iT>80}. Síntoma:
-  $\bar p/p$, $\bar n/n$, $\bar\Lambda/\Lambda$ muy asimétricos incluso a
-  $\mu_B\approx0$ ($\bar p/p\sim2.4$ en vez de $\sim1$), K/$\pi$ inflado,
-  bariones sistemáticamente bajos. El camino \texttt{include\_baryon 0}
-  (spline cúbico) \textbf{no} está afectado.
+  (this repo). It applies the critical patch below automatically, together
+  with the other iS3D patches listed in \texttt{README.md} \S8.3.
+  \item \textbf{The critical \texttt{deltafReader.cpp} patch, needed for any
+  physics with baryons.} Bug: \texttt{Deltaf\_Data::calculate\_bilinear}
+  indexes the $\delta f$ table as \texttt{f\_data[iT][imuB]}, but the loader
+  stores it as \texttt{f\_data[iB][iT]} (transposed axes). With
+  \texttt{include\_baryon 1}, \emph{every} $\delta f$ coefficient (F, G,
+  $\beta_{\rm bulk}$, $\beta_V$, $\beta_\pi$) is read from the wrong cell,
+  and it can even read out of range if \texttt{iT>80}. Symptom: $\bar p/p$,
+  $\bar n/n$, $\bar\Lambda/\Lambda$ very asymmetric even at $\mu_B\approx0$
+  ($\bar p/p\sim2.4$ instead of $\sim1$), inflated K/$\pi$, systematically low
+  baryons. The \texttt{include\_baryon 0} path (cubic spline) is
+  \textbf{not} affected.
   \begin{itemize}
-    \item \textbf{Fix}: parchar \texttt{deltafReader.cpp} para indexar
-    \texttt{[iB][iT]} correctamente y recompilar ---
-    \texttt{patches/iS3D\_deltafReader\_bilinear\_fix.patch} en este repo,
-    aplicado automáticamente por \texttt{install\_is3d.sh}. \textbf{Verificar
-    explícitamente que el checkout nuevo en \texttt{xook} lo traiga}, no
-    asumirlo por venir del mismo repo.
-    \item Workaround si no se puede recompilar de inmediato:
-    \texttt{include\_baryon 0} en \texttt{iS3D\_parameters.dat} (fuerza el
-    camino spline) --- solo válido si la superficie tiene $\mu_B\approx0$.
+    \item \textbf{Fix}: patch \texttt{deltafReader.cpp} to index
+    \texttt{[iB][iT]} correctly and recompile:
+    \texttt{patches/iS3D\_deltafReader\_bilinear\_fix.patch} in this repo,
+    applied automatically by \texttt{install\_is3d.sh}. \textbf{Check
+    explicitly that the new checkout carries it}; do not assume it because it
+    comes from the same repo.
+    \item Workaround if you cannot recompile right away:
+    \texttt{include\_baryon 0} in \texttt{iS3D\_parameters.dat} (forces the
+    spline path); only valid if the surface has $\mu_B\approx0$.
   \end{itemize}
-  \item Si la superficie viene de una corrida \textbf{boost-invariant}
-  (2D), fijar \texttt{mode 8} explícitamente en la config de iS3D --- el
-  reader por defecto da resultados raros con superficies 2D. Confirmar con
-  $\langle T\rangle$/$\langle\mu_B\rangle$ físicamente razonables tras
-  correr.
+  \item If the surface comes from a \textbf{boost-invariant} (2D) run, set
+  \texttt{mode 8} explicitly in the iS3D configuration: the default reader
+  gives odd results with 2D surfaces. Confirm afterwards that
+  $\langle T\rangle$/$\langle\mu_B\rangle$ are physically reasonable.
+  \item Use \texttt{hrg\_eos 1} with
+  \texttt{chosen\_particles\_common\_to\_smash\_urqmd.dat}, never the SMASH
+  table (\texttt{hrg\_eos 2}): UrQMD 3.4 does not know some of the SMASH
+  resonances and lets them through undecayed (see
+  \texttt{skills/hic-chain/references/is3d.md}).
 \end{enumerate}
 
-\section{UrQMD --- afterburner / cascada}
+\section{UrQMD: afterburner / cascade}
+\label{sec:urqmd}
 
 \begin{enumerate}[leftmargin=*]
-  \item \textbf{Parche de compilación obligatorio con gfortran $\ge$10}:
-  UrQMD 3.4 es Fortran legacy; gfortran $\ge$10 endureció el chequeo de
-  tipos por defecto y falla con \texttt{Type mismatch}/\texttt{Rank
-  mismatch}.
+  \item \textbf{Compilation patch, mandatory with gfortran $\ge$10}:
+  UrQMD 3.4 is legacy Fortran; gfortran $\ge$10 made type checking stricter
+  by default and fails with \texttt{Type mismatch}/\texttt{Rank mismatch}.
 \begin{Verbatim}[fontsize=\small]
-./install_urqmd.sh /software/mexnica/MUSIC/urqmd-3.4
+./install_urqmd.sh $PREFIX/MUSIC/urqmd-3.4
 \end{Verbatim}
-  (este repo) descarga el tar oficial de \texttt{urqmd.org} y aplica
-  \texttt{patches/urqmd\_Linux.mk.patch} automáticamente --- agrega
+  (this repo) gets the official UrQMD 3.4 tarball and applies
+  \texttt{patches/urqmd\_Linux.mk.patch} automatically: it adds
   \texttt{-std=legacy -fallow-argument-mismatch -ffixed-line-length-none}
-  antes de compilar.
-  \item \textbf{Semántica invertida de las banderas de salida}: listar una
-  unidad de salida (\texttt{fXX}) en la tarjeta de entrada de UrQMD
-  \emph{suprime} esa salida (\texttt{bfXX=.true.} $\to$ no escribe), no la
-  habilita. Para quedarse solo con \texttt{f19} (OSCAR1997A nativo, el
-  formato correcto --- \textbf{no} \texttt{f14}, que es el formato extendido
-  propio de UrQMD y \emph{no} es OSCAR), listar las que \emph{no} se
-  quieren: \texttt{f13 f14 f15 f16 f18 f20}, dejando \texttt{f19} sin listar.
-  \item Si se usa el wrapper del afterburner (no la cascada standalone):
-  confirmar que siembra \texttt{frrx/frry/frrz/frr0} (posiciones reales de
-  freeze-out) en el loop de \texttt{getoldevent} (\texttt{output.f}) ---
-  un wrapper viejo sin este parche deja esas posiciones en cero/no
-  inicializadas, invalidando cualquier análisis de $c\tau$/core-halo. El
-  parche está en
-  \texttt{AuAu\_200GeV/crab\_analysis/patches/urqmd\_afterburner\_frzout\_
-  creation\_point.patch}; \textbf{no} se retro-aplica a output ya generado
-  antes del fix.
-  \item Usar siempre \texttt{f19}/\texttt{f20} nativos para cualquier
-  análisis que dependa de la posición real de freeze-out --- \texttt{f20}
-  (\texttt{osc99\_event}) escribe \texttt{frrx/frry/frrz/frr0} (coordenadas
-  reales); \texttt{f14} (\texttt{file14out}) escribe \texttt{r0/rx/ry/rz}
-  (posiciones \emph{free-streamed}, distinta cantidad física) --- confirmado
-  leyendo \texttt{output.f} directamente.
-  \item \textbf{\texttt{stop 137} no es OOM}: UrQMD 3.4 puede abortar con
-  \texttt{stop 137} desde \texttt{anndec.f:285} (canal de decaimiento sin
-  probabilidades de rama, p.\ ej.\ \texttt{ityp 139}, $m=2.112$~GeV) --- es
-  un exit code propio de UrQMD, no memoria. Si un job array pierde
-  3--43\% de tareas según config, revisar primero este crash antes de
-  asumir OOM. Mitigación actual: correr en chunks pequeños (no hay
-  reintento/skip automático implementado todavía).
+  before compiling.
+  \item \textbf{Inverted semantics of the output flags}: listing an output
+  unit (\texttt{fXX}) in the UrQMD input card \emph{suppresses} that output
+  (\texttt{bfXX=.true.} $\to$ not written); it does not enable it. To keep
+  only \texttt{f19} (native OSCAR1997A, the right format; \textbf{not}
+  \texttt{f14}, which is UrQMD's own extended format and \emph{not} OSCAR),
+  list the ones you do \emph{not} want: \texttt{f13 f14 f15 f16 f18 f20},
+  leaving \texttt{f19} unlisted.
+  \item If you use the afterburner wrapper (not the standalone cascade):
+  check that it fills \texttt{frrx/frry/frrz/frr0} (the true freeze-out
+  positions) in the \texttt{getoldevent} loop (\texttt{output.f}). An old
+  wrapper without this patch leaves those positions at zero or uninitialized,
+  which invalidates any $c\tau$/core-halo analysis. \texttt{install\_afterburner.sh}
+  (this repo) applies it, together with the \texttt{URQMD\_RSEED} patch
+  (without it, concurrent afterburner tasks share the same random stream).
+  The patch is \textbf{not} retroactive for output produced before the fix.
+  \item Always use native \texttt{f19}/\texttt{f20} for any analysis that
+  depends on the true freeze-out position: \texttt{f20}
+  (\texttt{osc99\_event}) writes \texttt{frrx/frry/frrz/frr0} (true
+  coordinates); \texttt{f14} (\texttt{file14out}) writes
+  \texttt{r0/rx/ry/rz} (\emph{free-streamed} positions, a different physical
+  quantity). Confirmed by reading \texttt{output.f} directly.
+  \item \textbf{\texttt{stop 137} is not an OOM}: UrQMD 3.4 can abort with
+  \texttt{stop 137} from \texttt{anndec.f:285} (decay channel without
+  branching ratios, e.g.\ \texttt{ityp 139}, $m=2.112$~GeV). It is UrQMD's own
+  exit code, not memory. If a job array loses 3 to 43\% of its tasks
+  depending on the configuration, check this crash first before assuming an
+  OOM. Current mitigation: run in small chunks (no automatic retry/skip is
+  implemented yet).
 \end{enumerate}
 
 \section{CRAB3}
+\label{sec:crab3}
 
 \begin{enumerate}[leftmargin=*]
-  \item Clonar, parchar y compilar con
+  \item Clone, patch and compile with
 \begin{Verbatim}[fontsize=\small]
-./install_crab3.sh /software/mexnica/MUSIC/CRAB3
+./install_crab3.sh $PREFIX/MUSIC/CRAB3
 \end{Verbatim}
-  (este repo; CRAB3 no usa \texttt{cmake}, se compila directo con
-  \texttt{g++ crab.cpp -o crab.e}). Aplica dos parches:
+  (this repo; CRAB3 does not use \texttt{cmake}, it is compiled directly with
+  \texttt{g++ crab.cpp -o crab.e}). It applies two patches:
   \begin{itemize}
-    \item \textbf{\texttt{Increase NPHASEMAX in crab.cpp}}: el
-    \texttt{\#define NPHASEMAX 20000000} de \texttt{crab.cpp} es un arreglo
-    \emph{estático} de punteros (\texttt{NBMAX=1}) que guarda todos los
-    $\pi^+$ de todos los eventos pooled del run; campañas grandes
-    ($\sim$1M eventos) lo superan y \texttt{crab\_prinput.cpp} aborta. Fix
-    vendorizado aquí: \texttt{patches/crab3\_increase\_nphasemax.patch}
-    simplemente sube la constante a \texttt{200000000} --- al ser un
-    arreglo de punteros (no de objetos), el costo real de memoria (BSS)
-    crece solo con las entradas realmente usadas, no con el tamaño
-    declarado.
-    \item \texttt{patches/crab3\_nmax\_mixing\_heap\_fix.patch}: mueve los
-    arreglos de \texttt{MIXED\_PAIRS\_FOR\_DENOM}
-    (\texttt{NMAX\_FOR\_MIXING=200000}) de la pila al heap en
-    \texttt{crab\_main.cpp} --- evita overflow de stack.
+    \item \textbf{Increase \texttt{NPHASEMAX} in \texttt{crab.cpp}}: the
+    \texttt{\#define NPHASEMAX 20000000} in \texttt{crab.cpp} is a
+    \emph{static} array of pointers (\texttt{NBMAX=1}) that stores all the
+    $\pi^+$ of all the pooled events of the run; large campaigns
+    ($\sim$1M events) exceed it and \texttt{crab\_prinput.cpp} aborts. Fix
+    vendored here: \texttt{patches/crab3\_increase\_nphasemax.patch} simply
+    raises the constant to \texttt{200000000}. Since it is an array of
+    pointers (not of objects), the real memory cost (BSS) grows only with the
+    entries actually used, not with the declared size.
+    \item \texttt{patches/crab3\_nmax\_mixing\_heap\_fix.patch}: moves the
+    \texttt{MIXED\_PAIRS\_FOR\_DENOM} arrays
+    (\texttt{NMAX\_FOR\_MIXING=200000}) from the stack to the heap in
+    \texttt{crab\_main.cpp}, avoiding a stack overflow.
   \end{itemize}
-  \item Crear \texttt{results/} antes de correr \texttt{crab.e} ---
-  \texttt{fopen()} sin ese directorio segfaultea al arrancar.
-  \item \textbf{\texttt{--mem} de SLURM no se puede fijar estático}: la
-  multiplicidad real ($\pi^+$/evento) solo se conoce corriendo el
-  afterburner primero. Insertar un job intermedio ``autosize'' (muestrea un
-  shard real ya escrito, proyecta el total, aplica margen $\sim$30\%) entre
-  el afterburner y el job real de CRAB3 --- patrón ya implementado en
-  \texttt{music/BiBi\_cascade\_*GeV/figA3/slurm\_*\_crab3\_autosize.sh}.
-  \item Si se actualiza memoria de un job ya enviado con
-  \texttt{scontrol update JobId=<id> MinMemoryNode=<valor>}: el campo
-  espera un entero plano en MB, \emph{no} un sufijo \texttt{G}
-  (\texttt{MinMemoryNode=32768}, no \texttt{32G}).
-  \item Antes de comparar contra un \texttt{crab3\_qinv*.dat} de
-  referencia: leer siempre el header --- algunos usan
-  \texttt{k=(p2-p1)/2:} (momento reducido) y otros \texttt{k=(p2-p1):}
-  (Qinv completo); \textbf{no} es una convención fija por proyecto, cambia
-  por build/config. Un factor $\sim$2 de diferencia en $R$ ajustado suele
-  venir de esto.
+  \item Create \texttt{results/} before running \texttt{crab.e}:
+  \texttt{fopen()} without that directory segfaults at start-up.
+  \item \textbf{The SLURM \texttt{--mem} cannot be set statically}: the real
+  multiplicity ($\pi^+$/event) is only known after running the afterburner.
+  Insert an intermediate ``autosize'' job (it samples a shard already
+  written, projects the total and adds a $\sim$30\% margin) between the
+  afterburner and the real CRAB3 job.
+  \item To update the memory of a job already submitted with
+  \texttt{scontrol update JobId=<id> MinMemoryNode=<value>}: the field
+  expects a plain integer in MB, \emph{not} a \texttt{G} suffix
+  (\texttt{MinMemoryNode=32768}, not \texttt{32G}).
+  \item \textbf{Column 1 of a CRAB3 \texttt{crab3\_qinv*.dat} is always the
+  true $Q_{\rm inv}$ in MeV/c}, even when the header says \texttt{k=(p2-p1)/2:}.
+  Never double it (\texttt{q = 2*k}): the fitted $R$ comes out halved. See
+  \texttt{skills/hic-chain/references/crab3\_be.md}.
 \end{enumerate}
 
-\section{\texttt{be/} --- C2/C3 en Python}
+\section{\texttt{be/}: C2/C3 in Python}
+\label{sec:be}
 
 \begin{enumerate}[leftmargin=*]
-  \item \textbf{Unidades}: \texttt{be/kernels.py} trabaja en GeV/fm con
-  momento reducido $k=Q_{\rm inv}/2$. Los wrappers de alto nivel
-  (\texttt{compute\_c2\_crab}, \texttt{compute\_c2\_batched}) convierten
-  \texttt{maxmom\_mev/1000} internamente --- un driver que llama al kernel
-  \texttt{numba} directo \textbf{no} hace esa conversión, y el fallo es
-  silencioso (exit 0, arrays con la forma correcta, contenido mal: eje
-  0--50~GeV en vez de 0--50~MeV, $C_2\approx1.000$ plano). Convertir
-  siempre \texttt{maxmom\_gev = maxmom\_mev / 1000.0} antes de binear si se
-  llama \texttt{kernels.py} directo; validar contra el estimador
-  pool-random como cross-check.
-  \item \textbf{Simetrización de Bose--Einstein en C3}: \texttt{weight =
-  w12*w13*w23} (producto de pesos pairwise) \textbf{no} es la
-  simetrización genuina para $N=3$ bosones idénticos --- hay que sumar
-  sobre las $3!=6$ permutaciones de $S_3$. Usar
-  \texttt{kernels.triplet\_be\_weight()} (ya suma las 6 fases de
-  permutación directo de los cuadrivectores).
-  \item \textbf{Memoria}: la implementación original de \texttt{c2.py}/
-  \texttt{c3.py} retenía cada par/triplet muestreado en memoria (RSS
-  escala linealmente: 100M triplets $\to$ 24~GB, 400M $\to$ 88~GB;
-  \texttt{n\_pairs=2e8} $\to$ $\sim$30~GB). Usar el refactor de reservoir
-  acotado (\texttt{reservoir\_size}, ya presente) --- RSS acotado
-  independiente de \texttt{n\_pairs}/\texttt{n\_triplets}; correr además
-  bajo \texttt{ulimit -v} como cinturón de seguridad en jobs grandes.
-  \item El reservoir del denominador mixto en
-  \texttt{compute\_c3\_diagonal\_crab} debe llenarse \textbf{sin}
-  condición desde todo intento crudo, no solo con triplets ya aceptados
-  por el corte diagonal --- llenarlo condicionado sesga la referencia
-  mixta hacia abajo (meseta sospechosa $\sim$0.5--0.6 a $k$ grande).
-  \item \texttt{plotting.py}'s \texttt{plot\_c2()}: enmascarar
-  \texttt{ref\_err >= 0} antes de graficar (algunos \texttt{.dat} usan el
-  sentinel $-1$ para ``sin datos'' en un bin; sin la máscara,
-  \texttt{yerr} negativo crashea el errorbar).
+  \item \textbf{Units}: \texttt{be/kernels.py} works in GeV/fm with the
+  reduced momentum $k=Q_{\rm inv}/2$. The high-level wrappers
+  (\texttt{compute\_c2\_crab}, \texttt{compute\_c2\_batched}) convert
+  \texttt{maxmom\_mev/1000} internally; a driver that calls the
+  \texttt{numba} kernel directly does \textbf{not}, and the failure is silent
+  (exit 0, arrays of the right shape, wrong content: a 0 to 50~GeV axis
+  instead of 0 to 50~MeV, a flat $C_2\approx1.000$). Always convert
+  \texttt{maxmom\_gev = maxmom\_mev / 1000.0} before binning if you call
+  \texttt{kernels.py} directly, and cross-check against the pool-random
+  estimator.
+  \item \textbf{Bose--Einstein symmetrization in C3}: \texttt{weight =
+  w12*w13*w23} (product of pairwise weights) is \textbf{not} the genuine
+  symmetrization for $N=3$ identical bosons: you must sum over the $3!=6$
+  permutations of $S_3$. Use \texttt{kernels.triplet\_be\_weight()} (it
+  already sums the 6 permutation phases directly from the four-vectors).
+  \item \textbf{Memory}: the original implementation of \texttt{c2.py}/
+  \texttt{c3.py} kept every sampled pair/triplet in memory (RSS grows
+  linearly: 100M triplets $\to$ 24~GB, 400M $\to$ 88~GB;
+  \texttt{n\_pairs=2e8} $\to$ $\sim$30~GB). Use the bounded reservoir
+  refactor (\texttt{reservoir\_size}, already present): bounded RSS
+  independent of \texttt{n\_pairs}/\texttt{n\_triplets}; also run large jobs
+  under \texttt{ulimit -v} as a safety net.
+  \item The mixed-denominator reservoir in
+  \texttt{compute\_c3\_diagonal\_crab} must be filled \textbf{unconditionally}
+  from every raw attempt, not only from triplets already accepted by the
+  diagonal cut: filling it conditionally biases the mixed reference downward
+  (suspicious plateau at $\sim$0.5--0.6 at large $k$).
+  \item \texttt{plotting.py}'s \texttt{plot\_c2()}: mask
+  \texttt{ref\_err >= 0} before plotting (some \texttt{.dat} files use the
+  sentinel $-1$ for ``no data'' in a bin; without the mask, a negative
+  \texttt{yerr} crashes the errorbar).
 \end{enumerate}
 
-\section{Gotchas generales de SLURM}
+\section{General SLURM gotchas}
+\label{sec:slurm}
 
 \begin{itemize}[leftmargin=*]
-  \item \textbf{Nunca fijar \texttt{--time}} en estos jobs --- dejar el
-  default del cluster (sin límite); un \texttt{--time} viejo ya causó
-  pérdida de 20/60 tareas por \texttt{TIMEOUT} en la campaña de cascada
-  UrQMD standalone (\S\ref{sec:validacion}).
-  \item \textbf{\texttt{\$0}/\texttt{dirname "\$0"} no localiza el propio
-  script bajo un job array}: SLURM copia el script a un spool dir
-  (\texttt{/var/lib/slurm/slurmd/jobNNN/}) y ejecuta la copia --- resolver
-  rutas relativas a scripts ``vecinos'' desde \texttt{\$SLURM\_SUBMIT\_DIR}
-  o hardcodear la ruta absoluta, no derivarla en runtime.
-  \item Un \texttt{glob} de muchos archivos de shards falla con
-  \texttt{Argument list too long} (excede \texttt{ARG\_MAX}) --- usar
-  \texttt{find ... -exec} o iterar desde una lista en archivo.
-  \item \texttt{acaxees02} no monta \texttt{/storage} de forma consistente
-  --- confirmar el mount antes de lanzar un array que dependa de él.
-  \item Los nodos del cluster pueden tener velocidad desigual --- no asumir
-  que todas las tareas de un array terminan en tiempo similar.
+  \item \textbf{We never set \texttt{--time}} on these jobs and leave the
+  cluster default (no limit); an old \texttt{--time} already caused the loss
+  of 20/60 tasks to \texttt{TIMEOUT} in the standalone UrQMD cascade campaign
+  (\S\ref{sec:validation}). Adapt to your site's policy.
+  \item \textbf{\texttt{\$0}/\texttt{dirname "\$0"} does not locate the
+  script itself under SLURM}: SLURM copies the script to a spool directory
+  (\texttt{/var/lib/slurm/slurmd/jobNNN/}) and runs the copy. Resolve paths
+  to ``neighbouring'' scripts from \texttt{\$SLURM\_SUBMIT\_DIR} or hardcode
+  the absolute path; do not derive it at run time.
+  \item A \texttt{glob} over many shard files fails with
+  \texttt{Argument list too long} (exceeds \texttt{ARG\_MAX}): use
+  \texttt{find ... -exec} or iterate over a list in a file.
+  \item Check that every compute node mounts the shared storage before
+  launching an array that depends on it (we have seen a node where the NFS
+  mount was not consistent).
+  \item Cluster nodes can have different speeds: do not assume that all the
+  tasks of an array finish in similar times.
 \end{itemize}
 
-\section{Configurar acceso sin password (para lanzar/monitorear sin dejar
-la terminal abierta)}
+\section{Key-based SSH access (to launch/monitor without keeping the
+terminal open)}
+\label{sec:ssh}
 
-Si \texttt{xook} necesita transferir datos hacia/desde otro nodo del
-cluster por \texttt{rsync}/\texttt{ssh} de forma no interactiva (jobs largos
-en \texttt{screen}/\texttt{nohup}), generar una llave dedicada en vez de
-depender de password:
+If the new machine needs to move data to or from another cluster node with
+\texttt{rsync}/\texttt{ssh} non-interactively (long jobs in
+\texttt{screen}/\texttt{nohup}), generate a dedicated key instead of relying
+on a password:
 
 \begin{Verbatim}[fontsize=\small]
-ssh-keygen -t ed25519 -f ~/.ssh/xook_<destino> -N ""
-ssh-copy-id -i ~/.ssh/xook_<destino>.pub usuario@destino
+ssh-keygen -t ed25519 -f ~/.ssh/id_<target> -N ""
+ssh-copy-id -i ~/.ssh/id_<target>.pub user@target
 \end{Verbatim}
 
-y usarla explícitamente en el \texttt{rsync}: \texttt{-e "ssh -i
-~/.ssh/xook\_<destino>"}. Lanzar transferencias largas con
-\texttt{screen -dmS <nombre> bash script.sh} para poder desengancharse
-(\texttt{Ctrl+A} luego \texttt{D}, \textbf{no} \texttt{Ctrl+D}) sin matar el
-proceso.
+and use it explicitly in \texttt{rsync}: \texttt{-e "ssh -i
+\~{}/.ssh/id\_<target>"}. Launch long transfers with
+\texttt{screen -dmS <name> bash script.sh} so you can detach
+(\texttt{Ctrl+A} then \texttt{D}, \textbf{not} \texttt{Ctrl+D}) without
+killing the process.
 
-\section{Validación: yield Bi+Bi $\sqrt{s_{NN}}=5.8$~GeV vs.\ cascada UrQMD standalone}
-\label{sec:validacion}
+\section{Validation: Bi+Bi $\sqrt{s_{NN}}=5.8$~GeV yield vs.\ standalone UrQMD cascade}
+\label{sec:validation}
 
-Antes de confiar en la cadena hidro completa (MUSIC~$\to$~iS3D~$\to$~UrQMD~
-$\to$~CRAB3) recién instalada en \texttt{xook}, se recomienda reproducir el
-número de referencia contra el que se calibra \texttt{s\_factor}/los
-parámetros de \texttt{3dMCGlauber} a esta energía: el yield final de
-$\pi^+$ de una cascada UrQMD \textbf{standalone} (sin MUSIC, sin iS3D ---
-solo UrQMD puro), que sirve de ``blanco'' independiente de cualquier
-suposición hidrodinámica.
+Before trusting the full hydro chain (MUSIC~$\to$~iS3D~$\to$~UrQMD~$\to$~CRAB3)
+on a freshly installed machine, we recommend reproducing the reference
+number used to calibrate \texttt{s\_factor} and the \texttt{3dMCGlauber}
+parameters at this energy: the final $\pi^+$ yield of a \textbf{standalone}
+UrQMD cascade (no MUSIC, no iS3D, pure UrQMD), which is a target independent
+of any hydrodynamic assumption.
 
-\subsection{Instalación de la cascada standalone}
+\subsection{Installing the standalone cascade}
 
-Binario distinto al afterburner del pipeline hidro (\texttt{urqmd.x86\_64}
-vs.\ \texttt{urqmd\_afterburner}) --- mismo repo \texttt{urqmd-3.4}, mismo
-parche de compilación de la \S6 (\texttt{Linux.mk.patch}, obligatorio con
-gfortran $\ge$10), pero compilado en modo standalone (genera su propia
-colisión núcleo-núcleo en vez de leer una superficie de freeze-out de
-iS3D). Instalar con \texttt{./install\_urqmd.sh} (este repo).
+A different binary from the afterburner of the hydro pipeline
+(\texttt{urqmd.x86\_64} vs.\ \texttt{urqmd\_afterburner}): same
+\texttt{urqmd-3.4} source and same compilation patch of
+\S\ref{sec:urqmd} (\texttt{Linux.mk.patch}, mandatory with gfortran $\ge$10),
+but built in standalone mode (it generates its own nucleus-nucleus collision
+instead of reading particles sampled by iS3D). Install with
+\texttt{./install\_urqmd.sh} (this repo).
 
-\subsection{Tarjeta de entrada}
+\subsection{Input card}
 
-Reconstruida leyendo \texttt{input.f} (sin documentación externa
-disponible):
+Reconstructed by reading \texttt{input.f}:
 
 \begin{Verbatim}[fontsize=\small]
-pro 209 83        # proyectil: Bi (A=209, Z=83)
-tar 209 83        # blanco:    Bi (A=209, Z=83)
+pro 209 83        # projectile: Bi (A=209, Z=83)
+tar 209 83        # target:     Bi (A=209, Z=83)
 
-nev <N>           # numero de eventos
-IMP 0.0 1.0       # parametro de impacto explicito (fm), central
+nev <N>           # number of events
+IMP 0.0 1.0       # explicit impact parameter range (fm), central
 
-ecm 5.8           # sqrt(s_NN) por par NN (srtflag=1)
-eos 0             # 0 = cascada pura, sin potenciales
+ecm 5.8           # sqrt(s_NN) per NN pair (srtflag=1)
+eos 0             # 0 = pure cascade, no potentials
 rsd <seed>
-tim 200 200       # tiempo total de propagacion / intervalo de salida (fm/c)
+tim 200 200       # total propagation time / output interval (fm/c)
 
 f13
 f14
-#f19              # NO listar: es la salida OSCAR1997A real que se necesita
+#f19              # do NOT list: it is the OSCAR1997A output we need
 f15
 f16
-f20               # listar = suprimir esa unidad (ver bug de semantica, S5)
+f20               # listing = suppressing that unit (see the flag bug above)
 
-xxx               # fin de tarjeta
+xxx               # end of card
 \end{Verbatim}
 
-Ejecución: variables de entorno \texttt{ftn09}=archivo de entrada,
-\texttt{ftn13..ftn20}=archivos de salida por unidad Fortran, luego
+Execution: environment variables \texttt{ftn09}=input file,
+\texttt{ftn13..ftn20}=output files per Fortran unit, then
 \texttt{./urqmd.x86\_64}.
 
-\textbf{Gotcha ya encontrado en esta misma validación}: el piloto original
-se corrió creyendo que \texttt{f14} era el formato OSCAR1997A --- es
-incorrecto (\texttt{f14} es el formato extendido nativo de UrQMD, columnas
-\texttt{t X Y Z E Px Py Pz m ityp iso chg lcl\# ncl or}). \texttt{f19} es
-el OSCAR1997A verdadero (con PDG ids vía \texttt{pdgid()}). Confirmar que
-la tarjeta de entrada deja \texttt{f19} habilitado (sin listar) antes de
-lanzar la campaña completa, no solo un evento de prueba.
+\textbf{A gotcha already hit in this same validation}: the original pilot was
+run believing that \texttt{f14} was the OSCAR1997A format. It is not
+(\texttt{f14} is UrQMD's native extended format, columns
+\texttt{t X Y Z E Px Py Pz m ityp iso chg lcl\# ncl or}). \texttt{f19} is the
+true OSCAR1997A (with PDG ids via \texttt{pdgid()}). Check that the input card
+leaves \texttt{f19} enabled (unlisted) before launching the full campaign, not
+only for a test event.
 
-\subsection{Paralelizar en SLURM}
+\subsection{Parallelizing on SLURM}
 
-Job array, cada tarea en un directorio aislado (\texttt{mktemp -d}) para
-evitar condiciones de carrera al escribir archivos de nombre fijo:
+Job array, each task in an isolated directory (\texttt{mktemp -d}) to avoid
+race conditions when writing fixed-name files:
 
 \begin{Verbatim}[fontsize=\small]
 sbatch --array=0-59 scripts/slurm_urqmd_cascade_array.sh \
     <n_total_events> <outdir> <base_seed>
 \end{Verbatim}
 
-Sin \texttt{--time} (\S9) --- un límite de tiempo viejo hizo perder 20/60
-tareas por \texttt{TIMEOUT} en la corrida de referencia original.
+No \texttt{--time} (\S\ref{sec:slurm}): an old time limit lost 20/60 tasks
+to \texttt{TIMEOUT} in the original reference run.
 
-\subsection{Cálculo del yield y comparación con el blanco}
+\subsection{Computing the yield and comparing with the target}
 
-Sobre el \texttt{f19} combinado (OSCAR1997A, filtrando solo $\pi^+$),
-calcular la rapidez real por partícula,
+On the merged \texttt{f19} (OSCAR1997A, keeping only $\pi^+$), compute the
+true rapidity of each particle,
 \[
   y = \tfrac{1}{2}\ln\!\left(\frac{E+p_z}{E-p_z}\right),
 \]
-y contar $\pi^+$ con $|y|<0.5$:
+and count $\pi^+$ with $|y|<0.5$:
 \[
-  \frac{dN_{\pi^+}}{dy}\Big|_{|y|<0.5} = \frac{N_{\pi^+}(|y|<0.5)}{N_{\rm eventos}}.
+  \frac{dN_{\pi^+}}{dy}\Big|_{|y|<0.5} = \frac{N_{\pi^+}(|y|<0.5)}{N_{\rm events}}.
 \]
+\texttt{scripts/check\_yield\_urqmd.py} (this repo) does this.
 
-\textbf{Valor de referencia ya medido} (job 12333, 66{,}670 eventos
-sobrevivientes de 100{,}000 lanzados --- 20/60 tareas se perdieron por el
-\texttt{TIMEOUT} descrito arriba, no relanzadas):
+\textbf{Reference value already measured} (66{,}670 surviving events out of
+100{,}000 launched; 20/60 tasks were lost to the \texttt{TIMEOUT} described
+above and not relaunched):
 \[
   \frac{dN_{\pi^+}}{dy}\Big|_{|y|<0.5} = \frac{5{,}717{,}085}{66{,}670} = 85.75.
 \]
 
-\textbf{Criterio de aceptación para el checkout nuevo en \texttt{xook}}:
-correr el mismo número de eventos (o una fracción estadísticamente
-suficiente, $\gtrsim$10{,}000) con la misma tarjeta de entrada
-(\texttt{ecm 5.8}, \texttt{IMP 0.0 1.0}, \texttt{eos 0}) y confirmar que el
-$dN_{\pi^+}/dy(|y|<0.5)$ medido cae dentro del error estadístico de 85.75.
-Una discrepancia grande indica que algún parche de la \S6 (semántica de
-banderas \texttt{fXX}, o el parche de compilación de gfortran) no se aplicó
-correctamente en la instalación nueva, \textbf{antes} de invertir tiempo de
-cómputo en la cadena hidro completa.
+\textbf{Acceptance criterion for a new installation}: run the same number of
+events (or a statistically sufficient fraction, $\gtrsim$10{,}000) with the
+same input card (\texttt{ecm 5.8}, \texttt{IMP 0.0 1.0}, \texttt{eos 0}) and
+check that the measured $dN_{\pi^+}/dy(|y|<0.5)$ agrees with 85.75 within the
+statistical error. A large discrepancy means that some patch of
+\S\ref{sec:urqmd} (the \texttt{fXX} flag semantics, or the gfortran
+compilation patch) was not applied correctly in the new installation; find it
+\textbf{before} spending computing time on the full hydro chain.
 
-Este mismo yield (85.75) es además el ``blanco de calibración'' usado
-después para ajustar \texttt{3dMCGlauber}/\texttt{s\_factor} en las
-corridas hidro completas a esta energía (ver
-\texttt{BiBi\_cascade\_5.8GeV/README.md}, secciones de escaneo de
-\texttt{s\_factor} y barrido de \texttt{shadowing\_factor}/\texttt{BG}) ---
-reproducirlo aquí no es solo un chequeo de instalación, es el primer paso
-real de esa calibración.
+This same yield (85.75) is also the ``calibration target'' used afterwards to
+tune \texttt{3dMCGlauber}/\texttt{s\_factor} in the full hydro runs at this
+energy (\texttt{s\_factor\_calibrate.py}, \texttt{README.md} \S6), so
+reproducing it here is not only an installation check: it is the first real
+step of that calibration.
 
-\section{Resumen: orden de instalación recomendado}
+\section{Summary: recommended installation order}
 
 \begin{enumerate}
-  \item Prerrequisitos del sistema (\S2).
-  \item MUSIC + parches \texttt{freeze\_pseudo}/\texttt{read\_in\_parameters}
-  (\S3).
-  \item 3dMCGlauber + parche de núcleo Bi-209 (\S4).
-  \item UrQMD (standalone \emph{y} afterburner) + parche de compilación
-  gfortran (\S6, \S\ref{sec:validacion}).
-  \item \textbf{Validación de yield 5.8~GeV vs.\ cascada UrQMD}
-  (\S\ref{sec:validacion}) --- antes de seguir.
-  \item iS3D + parche crítico \texttt{deltafReader.cpp} (\S5).
-  \item CRAB3 (\S7).
-  \item \texttt{be/} (\S8), solo si se van a correr correlaciones C2/C3
-  además del pipeline de yields/espectros.
+  \item System prerequisites (\S\ref{sec:prereq}).
+  \item MUSIC + \texttt{freeze\_pseudo}/\texttt{read\_in\_parameters}/string-clamp
+  patches (\S\ref{sec:music}).
+  \item 3dMCGlauber + Bi-209 nucleus patch (\S\ref{sec:ic}).
+  \item UrQMD (standalone \emph{and} afterburner) + gfortran compilation
+  patch (\S\ref{sec:urqmd}).
+  \item \textbf{5.8~GeV yield validation vs.\ UrQMD cascade}
+  (\S\ref{sec:validation}) before going on.
+  \item iS3D + its patches, including the critical
+  \texttt{deltafReader.cpp} one (\S\ref{sec:is3d}).
+  \item CRAB3 (\S\ref{sec:crab3}).
+  \item \texttt{be/} (\S\ref{sec:be}), only if you will run C2/C3
+  correlations on top of the yields/spectra pipeline.
 \end{enumerate}
 
 \end{document}

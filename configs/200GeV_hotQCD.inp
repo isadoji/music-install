@@ -10,7 +10,7 @@ mode 4
 Initial_profile 9
 initialize_with_entropy 0
 Initial_Distribution_input_filename INITIAL_FILE
-s_factor 0.043                  # reproduce pi+K+p hadrónico = 518 (PHENIX 0-5%, ~680 total - 24% e+μ)
+s_factor 0.043                  # reproduces hadronic pi+K+p = 518 (PHENIX 0-5%, ~680 total - 24% e+μ)
 Eta_plateau_size 20.
 Eta_fall_off 0.7
 
@@ -29,8 +29,8 @@ Grid_size_in_y 200
 Grid_size_in_x 200
 
 EOS_to_use 9
-number_of_particles_to_include 320 # todas las resonancias del HRG para decaimientos completos
-min_pt 0.01                        # avoid pt=0: Rap(η,0,m)=0 ∀η → GSL crash en flow calculation
+number_of_particles_to_include 320 # all HRG resonances for complete decays
+min_pt 0.01                        # avoid pt=0: Rap(η,0,m)=0 ∀η → GSL crash in flow calculation
 
 # viscosity
 Viscosity_Flag_Yes_1_No_0 1

@@ -1,10 +1,10 @@
 ################################################################
 # 3dMCGlauber input — Bi+Bi sqrt(s_NN) = 9 GeV (NICA)
-# Genera las condiciones iniciales (strings_event_N.dat) que
-# MUSIC lee en Initial_profile 13.
+# Generates the initial conditions (strings_event_N.dat) that
+# MUSIC reads with Initial_profile 13.
 #
-# Requiere el parche de núcleo Bi (ver patches/3dmcglauber_add_bi_nucleus.patch,
-# aplicado automáticamente por install_3dmcglauber.sh).
+# Requires the Bi nucleus patch (see patches/3dmcglauber_add_bi_nucleus.patch,
+# applied automatically by install_3dmcglauber.sh).
 ################################################################
 Projectile Bi                        # projectile nucleus name
 Target Bi                            # target nucleus name

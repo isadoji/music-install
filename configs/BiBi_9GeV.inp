@@ -1,19 +1,19 @@
 ###################################
-# Bi+Bi sqrt(s_NN) = 9 GeV (NICA) — EOS finita en mu_B
+# Bi+Bi sqrt(s_NN) = 9 GeV (NICA): EOS at finite mu_B
 ###################################
-# Condición inicial: 3dMCGlauber (Initial_profile 13), NO IP-Glasma.
-# Genera el archivo INITIAL_FILE con generate_bibi_ic.sh antes de correr:
+# Initial condition: 3dMCGlauber (Initial_profile 13), NOT IP-Glasma.
+# Generate the INITIAL_FILE with generate_bibi_ic.sh before running:
 #
 #   ./install_3dmcglauber.sh
 #   ./generate_bibi_ic.sh initial/BiBi_9GeV_event0.dat
-#   ./run_music.sh mi_corrida configs/BiBi_9GeV.inp initial/BiBi_9GeV_event0.dat
+#   ./run_music.sh my_run configs/BiBi_9GeV.inp initial/BiBi_9GeV_event0.dat
 #
-# Resolución/tiempo de evolución reducidos a propósito para que una corrida
-# de validación (smoke test) termine en minutos en una máquina local, no
-# horas. Para una corrida de producción real, sube (comentarios abajo)
-# Grid_size_in_x/y, Grid_size_in_eta y Delta_Tau a valores tipo
-# example_inputfiles/3D_dynamical/music_input_mode_2 de MUSIC, y corre en
-# cluster (ver §4 del README, slurm_music.sh).
+# Resolution/evolution time deliberately reduced so that a validation run
+# (smoke test) finishes in minutes on a local machine, not hours. For a real
+# production run, raise (comments below) Grid_size_in_x/y, Grid_size_in_eta
+# and Delta_Tau to values like MUSIC's
+# example_inputfiles/3D_dynamical/music_input_mode_2, and run on a cluster
+# (see README §4, slurm_music.sh).
 ###################################
 echo_level  1
 
@@ -22,7 +22,7 @@ mode 2
 ###################################
 # parameters for initial conditions
 ###################################
-Initial_profile 13              # 3D MC-Glauber con inicialización dinámica
+Initial_profile 13              # 3D MC-Glauber with dynamical initialization
 initialize_with_entropy 0
 
 Initial_Distribution_input_filename INITIAL_FILE
@@ -31,20 +31,20 @@ s_factor  1.0
 #######################################
 # parameters for hydrodynamic evolution
 #######################################
-boost_invariant  0               # obligatorio con Initial_profile 13
+boost_invariant  0               # required with Initial_profile 13
 Initial_time_tau_0 0.6
-Total_evolution_time_tau 6.0    # producción: 30.0 (más tiempo, cluster)
-Delta_Tau 0.02                  # producción: 0.01 o menor
+Total_evolution_time_tau 6.0    # production: 30.0 (longer, cluster)
+Delta_Tau 0.02                  # production: 0.01 or smaller
 Eta_grid_size 12.8
-Grid_size_in_eta 32              # producción: 64
+Grid_size_in_eta 32              # production: 64
 X_grid_size_in_fm 20.0
 Y_grid_size_in_fm 20.0
-Grid_size_in_y 64                # producción: 192
-Grid_size_in_x 64                # producción: 192
+Grid_size_in_y 64                # production: 192
+Grid_size_in_x 64                # production: 192
 
-EOS_to_use 14                    # neos_bqs: EOS de red a mu_B finita, viene con MUSIC de fábrica
+EOS_to_use 14                    # neos_bqs: lattice EOS at finite mu_B, ships with MUSIC
 
-number_of_particles_to_include 320 # todas las resonancias del HRG para decaimientos completos (modos 3/4)
+number_of_particles_to_include 320 # all HRG resonances for complete decays (modes 3/4)
 min_pt 0.01                        # avoid pt=0: Rap(η,0,m)=0 ∀η → GSL crash en flow calculation (modos 3/4)
 
 Viscosity_Flag_Yes_1_No_0 1
@@ -53,7 +53,7 @@ Shear_to_S_ratio 0.08
 T_dependent_Shear_to_S_ratio  0
 Include_Bulk_Visc_Yes_1_No_0 0
 Include_second_order_terms 1
-Include_Rhob_Yes_1_No_0 1        # obligatorio para física a mu_B finito
+Include_Rhob_Yes_1_No_0 1        # required for physics at finite mu_B
 turn_on_baryon_diffusion 0
 kappa_coefficient 0.0
 

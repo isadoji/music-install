@@ -9,13 +9,13 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 if len(sys.argv) < 2:
-    sys.exit(f"Uso: {sys.argv[0]} <run_dir>\n"
-             f"  ej: {sys.argv[0]} runs/200GeV_hotQCD_default")
+    sys.exit(f"Usage: {sys.argv[0]} <run_dir>\n"
+             f"  e.g.: {sys.argv[0]} runs/200GeV_hotQCD_default")
 RUN_DIR = Path(sys.argv[1])
 if not RUN_DIR.is_dir():
-    sys.exit(f"ERROR: no existe el directorio de corrida: {RUN_DIR}")
+    sys.exit(f"ERROR: run directory does not exist: {RUN_DIR}")
 
-# backend no interactivo si no hay display (típico en un cluster por SSH)
+# non-interactive backend if there is no display (typical on a cluster over SSH)
 if not os.environ.get('DISPLAY'):
     matplotlib.use('Agg')
 
@@ -65,8 +65,8 @@ def read_particle_info(fname):
 
 
 def read_s_factor(run_dir):
-    """Lee s_factor del music_input real usado en la corrida (lo escribe
-    run_music.sh/slurm_music.sh en cada modo). None si no se encuentra."""
+    """Reads s_factor from the actual music_input used in the run (written by
+    run_music.sh/slurm_music.sh for each mode). None if not found."""
     music_input = run_dir / 'music_input'
     if not music_input.exists():
         return None
@@ -93,10 +93,10 @@ def compute_dNdpT(spectrum, p, y_cut=0.5):
     pT   = p['pT']
     dphi = 2 * np.pi / p['N_phi']
     mask = np.abs(eta) <= y_cut
-    # (F)yptphiSpectra.dat guarda dN/(dy pT dpT dphi) [GeV^-2] (freeze_pseudo.cpp).
-    # Hay que multiplicar por el Jacobiano p_T para obtener dN/(dy dpT): sin él,
-    # la malla cuadrática en p_T sobrepesa los bins suaves ~4x (bug corregido
-    # 2026-12-14, mismo que music b6c4f87 / 456eaa1).
+    # (F)yptphiSpectra.dat stores dN/(dy pT dpT dphi) [GeV^-2] (freeze_pseudo.cpp).
+    # It must be multiplied by the p_T Jacobian to get dN/(dy dpT): without it,
+    # the quadratic p_T grid overweights the soft bins ~4x (bug fixed
+    # 2026-12-14).
     dN_deta_pTdpT = spectrum.sum(axis=2) * dphi
     dN_dpT = pT * np.trapezoid(dN_deta_pTdpT[mask, :], eta[mask], axis=0)
     return pT, dN_dpT
@@ -117,7 +117,7 @@ pdg_index_F = {p['pdg']: i for i, p in enumerate(particles_F)}
 # ── dN/dy table ──────────────────────────────────────────────────────────────
 print(f"Run: {RUN_DIR.name}")
 print()
-print(f"{'Especie':8s}  {'dN/dy térmico':>15s}  {'dN/dy +decaim.':>16s}  {'ratio':>7s}  {'<pT> [GeV]':>12s}")
+print(f"{'Species':8s}  {'dN/dy thermal':>15s}  {'dN/dy +decays':>16s}  {'ratio':>7s}  {'<pT> [GeV]':>12s}")
 print('-' * 65)
 
 music_dnch_th = 0.0
@@ -149,25 +149,25 @@ print(f"{'Total ch.':8s}  {music_dnch_th:>15.1f}  {music_dnch_fd:>16.1f}")
 print()
 
 decay_factor = music_dnch_fd / music_dnch_th if music_dnch_th > 0 else float('nan')
-print(f"decay_factor medido (post-decaim. / térmico):    {decay_factor:.3f}")
+print(f"measured decay_factor (post-decay / thermal):    {decay_factor:.3f}")
 print()
 
 if S_FACTOR is not None:
-    print(f"s_factor de esta corrida (leído de music_input): {S_FACTOR:.4f}")
+    print(f"s_factor of this run (read from music_input):   {S_FACTOR:.4f}")
 else:
-    print("ADVERTENCIA: no se encontró music_input en el run_dir — no se puede "
-          "reportar s_factor automáticamente ni el punto de calibración.")
+    print("WARNING: music_input not found in run_dir; cannot report "
+          "s_factor automatically nor the calibration point.")
 
 target_th = PHENIX_DNCH_DETA / decay_factor if decay_factor > 0 else float('nan')
-print(f"PHENIX 0-5%  dN_ch/dη (medido):                  {PHENIX_DNCH_DETA:.0f}")
-print(f"Objetivo térmico (÷ decay_factor medido):        {target_th:.1f}")
+print(f"PHENIX 0-5%  dN_ch/dη (measured):                {PHENIX_DNCH_DETA:.0f}")
+print(f"Thermal target (÷ measured decay_factor):       {target_th:.1f}")
 print()
-print(f"MUSIC térmico / objetivo   = {music_dnch_th / target_th:.3f}")
-print(f"MUSIC +decaim. / PHENIX    = {music_dnch_fd / PHENIX_DNCH_DETA:.3f}")
+print(f"MUSIC thermal / target     = {music_dnch_th / target_th:.3f}")
+print(f"MUSIC +decays / PHENIX     = {music_dnch_fd / PHENIX_DNCH_DETA:.3f}")
 print()
 
 if S_FACTOR is not None:
-    print("Punto de calibración para s_factor_calibrate.py:")
+    print("Calibration point for s_factor_calibrate.py:")
     print(f"  --decay-factor {decay_factor:.3f} --points {S_FACTOR}:{music_dnch_th:.1f}")
 
 # ── plot: thermal vs post-decay ───────────────────────────────────────────────
@@ -187,11 +187,11 @@ for pdg_list, title, ax in panels:
         if pdg in pdg_index:
             idx = pdg_index[pdg]
             pT, dNdpT = compute_dNdpT(spectra[idx], particles[idx])
-            ax.plot(pT, dNdpT / (2*np.pi*pT), color=c, ls=ls, lw=2, alpha=0.4, label=f'{name} térmico')
+            ax.plot(pT, dNdpT / (2*np.pi*pT), color=c, ls=ls, lw=2, alpha=0.4, label=f'{name} thermal')
         if pdg in pdg_index_F:
             idx_F = pdg_index_F[pdg]
             pT_F, dNdpT_F = compute_dNdpT(spectra_F[idx_F], particles_F[idx_F])
-            ax.plot(pT_F, dNdpT_F / (2*np.pi*pT_F), color=c, ls=ls, lw=2, label=f'{name} +decaim.')
+            ax.plot(pT_F, dNdpT_F / (2*np.pi*pT_F), color=c, ls=ls, lw=2, label=f'{name} +decays')
     ax.set_yscale('log')
     ax.set_xlabel(r'$p_T$ [GeV/c]', fontsize=12)
     ax.set_ylabel(r'$\frac{1}{2\pi p_T}\frac{dN}{dp_T dy}$  [GeV$^{-2}$]', fontsize=11)
@@ -205,5 +205,5 @@ plt.suptitle(f'MUSIC hotQCD EOS — {RUN_DIR.name}', fontsize=12, y=1.02)
 plt.tight_layout()
 out = RUN_DIR / 'ptdist_thermal_vs_decay.png'
 plt.savefig(out, dpi=150, bbox_inches='tight')
-print(f"\nGráfica guardada → {out}")
+print(f"\nPlot saved → {out}")
 plt.show()
