@@ -14,7 +14,7 @@
 #     t=tmin, shifted by -v*(tform-tmin) along their trajectory
 #     ("tformseed" bug).
 #   - urqmd_afterburner_burner_keep_f19.patch: removes `f19` from uqmd.burner
-#     (listing fNN SUPPRESSES that output; see skills/hic-chain/references/urqmd.md).
+#     (listing fNN SUPPRESSES that output; see README §8).
 #     Production scripts write their own uqmd.burner; this only fixes the
 #     example one.
 #   - urqmd_afterburner_rseed_env.patch: fixed seed via the environment

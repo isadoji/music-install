@@ -1,6 +1,0 @@
-# Protected reference runs (absolute paths, one per line, # = comment).
-# check_ref_protected.sh refuses to write inside any of these.
-# Add here every run that becomes a reference, e.g.:
-#   /path/to/campaign/reference_run_1M
-# Site-specific paths you do not want in git go in protected_refs.local.txt
-# (same format, read too, ignored by git).

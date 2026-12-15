@@ -200,8 +200,7 @@ export GLAUBER_DIR=$PREFIX/MUSIC/3dMCGlauber
   \item Use \texttt{hrg\_eos 1} with
   \texttt{chosen\_particles\_common\_to\_smash\_urqmd.dat}, never the SMASH
   table (\texttt{hrg\_eos 2}): UrQMD 3.4 does not know some of the SMASH
-  resonances and lets them through undecayed (see
-  \texttt{skills/hic-chain/references/is3d.md}).
+  resonances and lets them through undecayed (README §8.3).
 \end{enumerate}
 
 \section{UrQMD: afterburner / cascade}
@@ -286,8 +285,7 @@ export GLAUBER_DIR=$PREFIX/MUSIC/3dMCGlauber
   (\texttt{MinMemoryNode=32768}, not \texttt{32G}).
   \item \textbf{Column 1 of a CRAB3 \texttt{crab3\_qinv*.dat} is always the
   true $Q_{\rm inv}$ in MeV/c}, even when the header says \texttt{k=(p2-p1)/2:}.
-  Never double it (\texttt{q = 2*k}): the fitted $R$ comes out halved. See
-  \texttt{skills/hic-chain/references/crab3\_be.md}.
+  Never double it (\texttt{q = 2*k}): the fitted $R$ comes out halved (README §8.5).
 \end{enumerate}
 
 \section{\texttt{be/}: C2/C3 in Python}

@@ -10,13 +10,13 @@ femtoscopy). It covers two regimes:
   EOS (`EOS_to_use 9`), μ_B≈0 (§3, §6, §7).
 - **Bi+Bi at NICA (5.8–9 GeV):** 3+1D 3dMCGlauber with baryons, two
   finite-μ_B EOSs, `neos_bqs` (`EOS_to_use 14`) and `2DTExS` with a critical
-  point (`EOS_to_use 20`), and optionally the core-corona split (§4, §11,
-  §12).
+  point (`EOS_to_use 20`), and optionally the core-corona split (§4, §10,
+  §11).
 
 It does modify code: MUSIC (fixes + 2DTExS EOS), 3dMCGlauber (Bi-209 +
 core-corona), iS3D (5 patches) and the UrQMD afterburner (3 patches), all
 vendored in `patches/` and applied by the `install_*.sh` scripts. Details of
-each bug are in §8. **To start from zero, the recommended route is §14**
+each bug are in §8. **To start from zero, the recommended route is §13**
 (installation → checks → first run → first analysis).
 
 > Some script names, directory names and example run names keep their
@@ -161,8 +161,8 @@ surface, with net baryon number and temperature evolving in a physically
 consistent way. For production, the 3+1D MUSIC surface (`surface.dat`,
 mode 2) is sampled with iS3D (`mode 8`, `dimension 3`) and passed through
 the UrQMD afterburner, not through MUSIC modes 3/4: that is how all the
-Bi+Bi 5.8/7.7 GeV campaigns with both EOSs were run (see §11, §12 and §14).
-The comparison between the two EOSs is in §11.
+Bi+Bi 5.8/7.7 GeV campaigns with both EOSs were run (see §10, §11 and §13).
+The comparison between the two EOSs is in §10.
 
 ### When to set μ_B ≠ 0? (`Include_Rhob_Yes_1_No_0`)
 
@@ -395,8 +395,7 @@ cloning and running the `install_*.sh` scripts applies them automatically.
 `be/` (Python C2/C3) still lives in the `music` repo and its fixes are listed
 here for reference only; they must be applied by hand in that checkout. See
 also §9 for the full installation flow from scratch and the end-to-end
-sanity check, and §10 for the `hic-chain` Skill (these same pitfalls as
-instructions for Claude Code, plus automatic checks).
+sanity check.
 
 Machine names that appear below (`doramilaje`, `acaxees`, `itzalan`, `xook`)
 are the authors' local workstation and clusters; they only document where a
@@ -442,8 +441,8 @@ problem was seen.
 | A 3+1D MUSIC surface (binary `surface.dat` from `FindFreezeOutSurface_Cornelius`) cannot be read by a freshly cloned iS3D: upstream only has `mode 0`–`7` (the MUSIC readers, `mode 4`/`6`, are boost-invariant and text) | the `mode 8` reader (`read_surf_VH_MUSIC_3p1D`, **binary** 3+1D MUSIC surface, 34 float32 per cell) is a **local extension, it does not exist upstream**; a clean iS3D clone does not have it | `./install_is3d.sh` applies `patches/iS3D_mode8_music_3p1d_reader.patch` and installs `configs/iS3D_parameters_music3p1d.dat` as `iS3D_parameters.dat` (mode 8, dimension 3, df_mode 2, include_baryon 1, set_FO_temperature 0 = the cluster production parameters) |
 | `Error: (T,muB) outside df coefficient table. Exiting...`: the whole sampling aborts because of a single surface cell with T or μ_B outside the δf table (e.g. T just below T_min in corona cells) | `Deltaf_Data::calculate_bilinear` prints `Error: (T,muB) outside df coefficient table. Exiting...` and calls `exit` instead of clamping | `./install_is3d.sh` applies `patches/iS3D_deltafReader_table_clamp.patch` (clamps (T, μ_B) to the table edge for that cell) |
 | Smooth spectra (`operation 1`) with a spurious p_T-independent floor / azimuthal stripes | the per-chunk buffer of `calculate_dN_pTdpTdphidy` was not reset to zero; cells skipped by `u·dσ≤0` inherited the value of the previous chunk | `./install_is3d.sh` applies `patches/iS3D_smooth_kernels_chunk_memset.patch` (does not affect `operation 2` sampling) |
-| `pdg 0` in the final f19 (≈11 particles/event in AuAu 130), missing pions, and afterburner chunks cut by `STOP 137` | with `hrg_eos 2` (SMASH table, 444 species, upstream default) iS3D samples ~190 resonances that UrQMD 3.4 does not know (a₀(980) `9000211`, f₀(500), π₁(1400), K₃*(1780)…): they go through the afterburner without decaying and their products never appear. It happened twice (Bi+Bi 2026-09, AuAu 130 T150_1M 2026-12-10) | `./install_is3d.sh` sets `hrg_eos 1` (table `pdg-urqmd_v3.3+.dat`) and `PDG/chosen_particles.dat = chosen_particles_common_to_smash_urqmd.dat` (256 species, all known to UrQMD). Check beforehand with `check_is3d_hrg.sh params <iS3D_parameters.dat> <chosen_particles.dat>` and afterwards with `check_is3d_hrg.sh f19 <native f19>` (§10) |
-| **All hadrons emitted at z=0** (σ_z≈1.9 fm against STAR's R_long≈7 fm), C2 with a broad tail, in 2+1D runs (IP-Glasma + `boost_invariant 1`) | `dimension 3` takes η_s from the surface cell, which on a 2+1D surface is always 0. With a boost-invariant surface `dimension 2` must be used: iS3D draws y uniformly in \|y\|<`y_cut` and η_s from the Cooper-Frye weight (z = τ sinh η_s). It affected all AuAu 130/200 GeV femtoscopy prior to 2026-12-13 | `dimension` must match the surface: **3 for 3+1D MUSIC** (Bi+Bi, installed `iS3D_parameters.dat`), **2 for 2+1D** (`iS3D_parameters_2p1d.dat` installed by `install_is3d.sh`: `dimension 2`, `y_cut 2`, `eta_cut 4`). Check beforehand with `check_is3d_dimension.sh params <iS3D_parameters.dat> <MUSIC input>` and afterwards with `check_is3d_dimension.sh events <iS3D event file>` (§10) |
+| `pdg 0` in the final f19 (≈11 particles/event in AuAu 130), missing pions, and afterburner chunks cut by `STOP 137` | with `hrg_eos 2` (SMASH table, 444 species, upstream default) iS3D samples ~190 resonances that UrQMD 3.4 does not know (a₀(980) `9000211`, f₀(500), π₁(1400), K₃*(1780)…): they go through the afterburner without decaying and their products never appear. It happened twice (Bi+Bi 2026-09, AuAu 130 T150_1M 2026-12-10) | `./install_is3d.sh` sets `hrg_eos 1` (table `pdg-urqmd_v3.3+.dat`) and `PDG/chosen_particles.dat = chosen_particles_common_to_smash_urqmd.dat` (256 species, all known to UrQMD). Afterwards the final f19 must contain no particle with pdg 0 |
+| **All hadrons emitted at z=0** (σ_z≈1.9 fm against STAR's R_long≈7 fm), C2 with a broad tail, in 2+1D runs (IP-Glasma + `boost_invariant 1`) | `dimension 3` takes η_s from the surface cell, which on a 2+1D surface is always 0. With a boost-invariant surface `dimension 2` must be used: iS3D draws y uniformly in \|y\|<`y_cut` and η_s from the Cooper-Frye weight (z = τ sinh η_s). It affected all AuAu 130/200 GeV femtoscopy prior to 2026-12-13 | `dimension` must match the surface: **3 for 3+1D MUSIC** (Bi+Bi, installed `iS3D_parameters.dat`), **2 for 2+1D** (`iS3D_parameters_2p1d.dat` installed by `install_is3d.sh`: `dimension 2`, `y_cut 2`, `eta_cut 4`). Afterwards, the sampled hadrons (column 5 of the iS3D output) must not all sit at z=0 |
 
 ### 8.4 UrQMD (afterburner / cascade)
 
@@ -451,15 +450,15 @@ problem was seen.
 | --- | --- | --- |
 | Compilation failure with gfortran ≥ 10 (`Type mismatch`, `Rank mismatch`, etc.) | UrQMD 3.4 is legacy Fortran; gfortran ≥10 tightened type/argument checking by default | `./install_urqmd.sh` (this repo) downloads the tar from `urqmd.org` and applies `patches/urqmd_Linux.mk.patch` automatically: adds `-std=legacy -fallow-argument-mismatch -ffixed-line-length-none` before compiling |
 | `tar: This does not look like a tar archive` when running `install_urqmd.sh` ("successful" download) | **`urqmd.org` no longer serves `urqmd-3.4.tar` directly**: the whole domain redirects (301→301→200) to the maintainer's personal page at `itp.uni-frankfurt.de`, which today only publishes **UrQMD 4.0** (`.tar.gz`); `curl -f` does not detect the problem because the landing page answers HTTP 200, not 404, so it downloads HTML instead of the tar | `install_urqmd.sh` now validates the downloaded file with `tar tf` and fails with a clear message instead of letting `tar xf` fail cryptically (fix applied 2026-10-01). The 3.4 tar is no longer downloadable automatically: obtain it by hand (ask `urqmd@urqmd.org`) or copy it from a checkout that already has it (not vendorable in this repo because of the urqmd.org license), and place it at `<URQMD_DIR>/../urqmd-3.4.tar` before running the script (it detects it and skips the download) |
-| All events of a centrality campaign come out with the **same b** (e.g. exactly b=3.77 fm instead of distributed in [0, 3.77]) | `input.f:686`: `imp X` (lowercase, X>0) fixes b=X for all events; only `imp -X` or `IMP bmin bmax` (uppercase, `input.f:701`) sample b. It bit all 3 fixed-centrality campaigns (2026-10-22) | use `IMP 0.0 <bmax>`; check with `skills/hic-chain/checks/check_urqmd_input.sh` beforehand and `check_b_range.sh <f19> 0 <bmax>` afterwards (§10) |
+| All events of a centrality campaign come out with the **same b** (e.g. exactly b=3.77 fm instead of distributed in [0, 3.77]) | `input.f:686`: `imp X` (lowercase, X>0) fixes b=X for all events; only `imp -X` or `IMP bmin bmax` (uppercase, `input.f:701`) sample b. It bit all 3 fixed-centrality campaigns (2026-10-22) | use `IMP 0.0 <bmax>`; afterwards check that b in the f19 is spread over [0, bmax] and not constant |
 | `f19` comes out empty (0 events) even though the input explicitly asks for it | **the flag is inverted**: listing an output unit (`fXX`) in the UrQMD input **suppresses** it (`bfXX=.true.` → not written), it does not enable it | to keep only `f19`, list the ones you do **not** want in the input: `f13 f14 f15 f16 f18 f20` (keep f19/f20 as needed); do NOT list `f19` directly |
 | Loss of events per chunk (3–43% depending on config) in the afterburner, wrongly attributed to OOM | UrQMD 3.4 aborts with `stop 137` from `anndec.f:285` (`anndex(dec)`, ityp 139, m=2.112 GeV, no decay channel, all branching probabilities zero); it is UrQMD's own exit code, NOT memory (any comment in SLURM scripts saying "OOM" is wrong) | recognize `stop 137` as an internal UrQMD crash, not OOM. **Root cause found:** these are SMASH-table resonances that UrQMD does not know (`hrg_eos 2`, see §8.3): with `hrg_eos 1` + the 256 common species (default of `install_is3d.sh` since 2026-12-14) it has not been verified that they disappear entirely; if they still appear, run in small chunks so as not to lose the rest of the chunk |
 | HBT radii/λ with an artificial dip near q≈30 MeV/c | the `f14`→native-f19 conversion introduced an artifact (Bug #1) | use UrQMD's native `f19` output directly, do not convert from `f14` |
 | Freeze-out positions (`frr*`) zero/uninitialized in the afterburner provenance | the afterburner (Chun Shen's `urqmd_afterburner`) never seeded `frr*` when reading the iS3D list: non-interacting particles come out with freeze-out (0,0,0,0) (Bug #2). The fix used to live only as an uncommitted change in the cluster installation, **not** back-applied to old runs (e.g. AuAu200) | `./install_afterburner.sh <dir>` (this repo, 2026-10-23) clones the production commit `09eeac2`, applies `patches/urqmd_afterburner_frr_seed.patch` (`frr0/x/y/z = r0/x/y/z` in `output.f`) and generates `tables.dat` on the target machine; do not reuse old output generated before the fix for position physics (cτ, core/halo) |
-| Concurrent afterburner tasks with the same random stream (byte-identical output for the same input); `rsd` in `uqmd.burner` has no effect | in old-event mode (`CTOption(40)=2`) `input()` returns before reading the burner (`input.f:454`) and `uinit` sets `fixedseed=.false.` with `ranseed=0`; then each event calls `sseed(0)` (`urqmd.f:66-68`), which reseeds with `time()` in **seconds**. Two processes starting an event in the same second share the stream. The seed in the `event#` header of `OSCAR.input` is read, but in `getoldevent`, too late for `fixedseed`. It does not duplicate events (the iS3D inputs differ) but correlates streams and is not reproducible; it applies to all previous runs | `patches/urqmd_afterburner_rseed_env.patch` (applied by `install_afterburner.sh`): `uinit` reads the environment variable `URQMD_RSEED>0` before `fixedseed`. Without the variable, behaviour identical to the original. Production scripts must pass a unique seed per chunk and check `fixed random number:` in the log. On a new machine `./install_afterburner.sh <dir>` is enough: if bitbucket does not answer it uses the vendored source `vendor/urqmd_afterburner-09eeac2.tar.gz` (`git archive` of the same commit), applies the 3 patches and ends with a self-test that fails if the binary ignores `URQMD_RSEED` (verified 2026-10-23: bitbucket and vendor installations give a binary and f19 identical to the reference machines with the same seed). Audit scripts and binaries with `skills/hic-chain/checks/check_afterburner_seed.sh [--bin <dir>] <scripts>` (§10). Cascades: `check_urqmd_input.sh` warns if `rsd` is missing or is a fixed number |
+| Concurrent afterburner tasks with the same random stream (byte-identical output for the same input); `rsd` in `uqmd.burner` has no effect | in old-event mode (`CTOption(40)=2`) `input()` returns before reading the burner (`input.f:454`) and `uinit` sets `fixedseed=.false.` with `ranseed=0`; then each event calls `sseed(0)` (`urqmd.f:66-68`), which reseeds with `time()` in **seconds**. Two processes starting an event in the same second share the stream. The seed in the `event#` header of `OSCAR.input` is read, but in `getoldevent`, too late for `fixedseed`. It does not duplicate events (the iS3D inputs differ) but correlates streams and is not reproducible; it applies to all previous runs | `patches/urqmd_afterburner_rseed_env.patch` (applied by `install_afterburner.sh`): `uinit` reads the environment variable `URQMD_RSEED>0` before `fixedseed`. Without the variable, behaviour identical to the original. Production scripts must pass a unique seed per chunk and check `fixed random number:` in the log. On a new machine `./install_afterburner.sh <dir>` is enough: if bitbucket does not answer it uses the vendored source `vendor/urqmd_afterburner-09eeac2.tar.gz` (`git archive` of the same commit), applies the 3 patches and ends with a self-test that fails if the binary ignores `URQMD_RSEED` (verified 2026-10-23: bitbucket and vendor installations give a binary and f19 identical to the reference machines with the same seed). Cascades: give `rsd` a different value per job, never a fixed number |
 | `f20`/`f19` freeze-out positions look different from those of a converted `.f14` | `f20`'s `osc99_event` (final dump) writes `frrx/frry/frrz/frr0` (real freeze-out coordinates); `.f14`'s `file14out` writes `r0/rx/ry/rz` (free-streamed positions); **they are not the same quantity**, confirmed by reading `output.f` | always use native `f19`/`f20` for any analysis that depends on the real freeze-out position, never derive it from `.f14` |
 | Freeze-out positions of particles that do not interact in the afterburner pile up at t=tmin, shifted by −v·(tform−tmin) along their trajectory (Bi+Bi 5.8 GeV: 39% of π⁺, ~6–8 fm; AuAu 130: 11%, ~3 fm) | the Bug #2 fix seeded `frr*` with `r0`, but `osc2u` (`procev.f`) has already back-propagated everything to tmin and stores the real creation time in `tform` ("tformseed" bug, 2026-12-11) | new version of `patches/urqmd_afterburner_frr_seed.patch` (seeds with `tform` and the position propagated up to it), applied by `install_afterburner.sh`. **All previous NICA hybrid runs are affected** for position physics (C2/C3, core-halo; in AuAu 130 the effect on R is +0.9%): redo by replaying the afterburner on the saved iS3D output. Check: the f19 must not have a peak of particles at t=tmin |
-| Pions from η, K⁰_S, Λ, Σ, Ξ, Ω missing from the UrQMD final state (C2 λ biased when comparing with data that include them) | UrQMD 3.4 (and 4.0) gives η zero width (`blockres.f`), has no K⁰_S/K⁰_L mixing and leaves weak-decaying hyperons stable: even with the correct table (`hrg_eos 1`) they come out stable | decay them **after** UrQMD with `scripts/decay_post_urqmd.py` (§13). This is exact because their lifetimes (cm, or 10⁵ fm for η) are much longer than the fireball and their daughters never rescatter; it includes a STAR-like DCA cut |
+| Pions from η, K⁰_S, Λ, Σ, Ξ, Ω missing from the UrQMD final state (C2 λ biased when comparing with data that include them) | UrQMD 3.4 (and 4.0) gives η zero width (`blockres.f`), has no K⁰_S/K⁰_L mixing and leaves weak-decaying hyperons stable: even with the correct table (`hrg_eos 1`) they come out stable | decay them **after** UrQMD with `scripts/decay_post_urqmd.py` (§12). This is exact because their lifetimes (cm, or 10⁵ fm for η) are much longer than the fireball and their daughters never rescatter; it includes a STAR-like DCA cut |
 
 ### 8.5 CRAB3 / `be` (C2/C3 correlations)
 
@@ -565,139 +564,7 @@ applies to any new machine.
 
 ---
 
-## 10. Claude Code Skill: `hic-chain`
-
-This repo ships a Claude Code **Skill** in
-[`skills/hic-chain/`](skills/hic-chain/). It is the "for Claude" version of
-§8: the pitfalls of the chain (UrQMD `imp`/`IMP`, CRAB3 column 1 = Qinv,
-`be/` units, iS3D/MUSIC patches, cluster rules) written as instructions that
-Claude reads **before** writing an input, a slurm script or an analysis,
-plus a few deterministic checks that catch the mechanical mistakes. The
-checks are plain bash and are useful without Claude too (§10.4).
-
-### 10.1 What a Skill is and how it is loaded
-
-A Skill is a directory with a `SKILL.md` file. Its header (frontmatter) has
-a `name` and a `description`. Claude Code looks for Skills in
-`~/.claude/skills/<name>/` (personal, valid in any project) and in
-`<repo>/.claude/skills/<name>/` (project ones).
-
-Loading happens in levels, to save context:
-
-1. **Always:** only the `name` and `description` are visible to Claude.
-2. **When the task matches the `description`** (e.g. "write the UrQMD
-   input for 0–5%"), Claude loads the body of `SKILL.md`: the summary of
-   rules and the table of which reference to read.
-3. **Only if needed**, Claude reads `references/<code>.md` (the details,
-   with line numbers and evidence) and runs the `checks/`.
-
-It can also be forced by hand by typing `/hic-chain` in the Claude Code
-prompt, or by asking "use the hic-chain skill".
-
-### 10.2 Where it lives and the symlink
-
-The source lives **in this repo** (versioned with git). Claude finds it
-through a symlink:
-
-```
-~/.claude/skills/hic-chain  ->  ~/github/music-install/skills/hic-chain
-```
-
-So editing `skills/hic-chain/...` in the repo changes the Skill immediately
-(nothing to copy), and `git pull` on another machine updates it.
-
-**Create the symlink (new machine, or if it was deleted):**
-
-```bash
-cd ~/github/music-install
-./skills/install_skills.sh        # idempotent: links every skills/*/SKILL.md
-# equivalent by hand:
-mkdir -p ~/.claude/skills
-ln -s ~/github/music-install/skills/hic-chain ~/.claude/skills/hic-chain
-```
-
-**Check that it is there:** `ls -la ~/.claude/skills/` must show
-`hic-chain -> .../music-install/skills/hic-chain`. If the repo is moved,
-the symlink breaks: delete it (`rm ~/.claude/skills/hic-chain`, deletes only
-the link, not the repo) and run `install_skills.sh` again. An already open
-Claude Code session may need a restart to see a new Skill.
-
-### 10.3 Structure
-
-```
-skills/
-├── install_skills.sh          creates the symlinks in ~/.claude/skills/
-└── hic-chain/
-    ├── SKILL.md               frontmatter + short rules + table of references
-    ├── references/
-    │   ├── urqmd.md           imp/IMP, inverted fNN flags, f19 vs f14, stop 137
-    │   ├── music.md           string clamp, EOS 9/14/20, s_factor, mode 4
-    │   ├── is3d.md            the 5 patches, "muSQ patch" signal, event format
-    │   ├── crab3_be.md        column 1 = Qinv, production config, be/ units
-    │   └── cluster.md         sbatch without --time, CPUs, python, reference runs
-    └── checks/
-        ├── check_urqmd_input.sh   ERROR if `imp X` (fixed b); warns if `f19` listed, no `rsd` or fixed `rsd`
-        ├── check_b_range.sh       b of an f19/f14 inside [bmin,bmax] and not constant
-        ├── check_crab3_qinv.sh    ERROR if `2*d[:,0]` in a script that reads CRAB3
-        ├── check_afterburner_seed.sh ERROR if a script runs ./urqmd.e without URQMD_RSEED or the binary lacks the patch
-        ├── check_is3d_hrg.sh      ERROR if hrg_eos=2 / species unknown to UrQMD, or pdg 0 in an f19
-        ├── check_is3d_dimension.sh ERROR if iS3D dimension does not match MUSIC boost_invariant, or sampled hadrons all at z=0
-        ├── check_ref_protected.sh refuses to write into a reference or a non-empty dir
-        ├── protected_refs.txt     list of reference runs (edit by hand)
-        └── run_all.sh             urqmd + crab3 + afterburner + iS3D checks over a tree of scripts
-```
-
-`references/cluster.md` describes the authors' own cluster conventions;
-adapt it to your site.
-
-### 10.4 Running the checks (they also work without Claude)
-
-```bash
-S=~/.claude/skills/hic-chain/checks
-$S/check_urqmd_input.sh scripts/slurm_urqmd_cascade_0-5.sh    # exit 1 if `imp X`
-$S/check_b_range.sh output/urqmd_task_000.f19 0 3.77          # after the cascade
-$S/check_crab3_qinv.sh ~/github/music                         # exit 1 if `2*d[:,0]`
-$S/check_afterburner_seed.sh --bin $URQMD_AB ~/github/music   # exit 1 if URQMD_RSEED missing
-$S/check_is3d_hrg.sh params $IS3D_DIR/iS3D_parameters.dat $IS3D_DIR/PDG/chosen_particles.dat
-$S/check_is3d_dimension.sh params $IS3D_DIR/iS3D_parameters_2p1d.dat configs/200GeV_hotQCD.inp
-$S/check_ref_protected.sh "$NEW_DIR" || exit 1                # in a launcher
-$S/run_all.sh <directory with your run scripts>
-```
-
-The checks are bash + awk, need no Python, and run the same on any Linux
-machine. Validated on 2026-10-23: `check_urqmd_input` on the real cascade
-scripts (ok) and on one with `imp 3.77` (ERROR); `check_b_range` on the f19
-of the b<1 pilot (106 events, b 0.16–1.00, mean 0.73 ok; range [0,0.5]
-ERROR; constant b ERROR); `check_crab3_qinv` over the whole `music` repo (0
-errors, there remain WARNs in AuAu200 scripts with `2.0*k if reduced_mom`,
-which is the REDUCED_MOM convention and must be reviewed by hand).
-
-### 10.5 Adding a new pitfall
-
-When a new bug appears in the chain:
-
-1. Add it to the §8.x table of this README (as always).
-2. Add it to `skills/hic-chain/references/<code>.md`: symptom, cause, fix,
-   how to verify it, and the date.
-3. If it is a rule that must never be broken, add it to the short list in
-   `SKILL.md`.
-4. If it can be detected mechanically (a pattern in an input or a script, an
-   out-of-range value in an output), write a new check in `checks/` that
-   exits with a non-zero code on error, test it against a real good case and
-   a fabricated bad one, and add it to `run_all.sh` if it is static.
-5. When a run becomes a reference, add its path to
-   `checks/protected_refs.txt`.
-6. `git commit` + `git push` in music-install; other machines get it with
-   `git pull` (the symlink does not change).
-
-To edit the `description` (what decides when it loads by itself): it must
-say which codes it covers and when to load it, in one or two sentences. If
-Claude does not load it when it should, make the `description` more
-specific (name the code or the file) or invoke it with `/hic-chain`.
-
----
-
-## 11. The two finite-μ_B EOSs: `neos_bqs` (14) and `2DTExS` (20)
+## 10. The two finite-μ_B EOSs: `neos_bqs` (14) and `2DTExS` (20)
 
 For Bi+Bi at NICA two μ_B-dependent equations of state are used. The point
 of having both is to evolve **the same initial condition** with and without
@@ -754,7 +621,7 @@ identical. The EOS × core/corona comparison for Bi+Bi 5.8 GeV is in
 
 ---
 
-## 12. Core-corona: split by n_coll and by local density
+## 11. Core-corona: split by n_coll and by local density
 
 **Physics.** In peripheral collisions, and at the edge of central ones,
 part of the participant nucleons collide only once (grazing collision).
@@ -772,7 +639,7 @@ The patch `patches/3dmcglauber_core_corona_split.patch` (applied by
 according to one of two criteria. It is strictly additive: with the
 parameters at 0 (default), the output is identical to upstream.
 
-### 12.1 n_coll criterion (Bozek/Petrovici)
+### 11.1 n_coll criterion (Bozek/Petrovici)
 
 A string is **core** if and only if **both** nucleons at its endpoints have
 n_coll ≥ 2. If either of them collided only once (n_coll = 1), it is
@@ -794,7 +661,7 @@ Besides the normal `strings_event_N.dat` (unchanged), it writes:
 Bi+Bi 5.8 GeV 0–5% (event with N_part = 353): 793 strings = 542 core +
 251 corona.
 
-### 12.2 A-priori density criterion
+### 11.2 A-priori density criterion
 
 An alternative independent of n_coll: for each string the local nuclear
 thickness T_A + T_B at its transverse production point is computed, summing
@@ -820,7 +687,7 @@ agree on 70.8% of the strings, and 29% change class. At the MUSIC surface
 level they gave the same π⁺ dN/dy (51.3) in the pilot. The diagnostic is
 useful to cross-check the two tags string by string.
 
-### 12.3 How the core-corona chain is run
+### 11.3 How the core-corona chain is run
 
 1. **IC:** 3dMCGlauber with `output_core_corona_split 1`. The
    `_core`/`_corona` files also come out with 30 columns: trim them to 25
@@ -849,7 +716,7 @@ campaign) are in the analysis repo, `music/BiBi_cascade_5.8GeV/corecorona_test/`
 
 ---
 
-## 13. Post-UrQMD decays and DCA cut (`scripts/decay_post_urqmd.py`)
+## 12. Post-UrQMD decays and DCA cut (`scripts/decay_post_urqmd.py`)
 
 UrQMD 3.4 (and 4.0) leaves η, K⁰_S and the hyperons (Λ, Σ, Ξ, Ω) **stable**,
 even with the correct hadron table (§8.3, §8.4). Their pions are not in the
@@ -902,14 +769,14 @@ distance to the vertex).
 
 ---
 
-## 14. From zero to analysis: recommended route
+## 13. From zero to analysis: recommended route
 
 1. **Prerequisites** (§1) and **installation** of all components with the
    pinned versions (§9):
 
    ```bash
    ./install_music.sh && ./apply_music_fixes.sh $MUSIC_DIR && ./apply_2dtexs.sh $MUSIC_DIR
-   ./install_3dmcglauber.sh      # Bi-209 + core-corona (§12)
+   ./install_3dmcglauber.sh      # Bi-209 + core-corona (§11)
    ./install_urqmd.sh            # needs ../urqmd-3.4.tar (§8.4)
    ./install_is3d.sh             # 5 patches + hrg_eos 1 + 256 species + 2+1D variant
    ./install_afterburner.sh      # frr/tformseed + URQMD_RSEED, with self-test
@@ -919,16 +786,18 @@ distance to the vertex).
 2. **Installation checks:**
    - standalone UrQMD cascade against the reference yield (§9,
      `check_yield_urqmd.py`);
-   - `skills/hic-chain/checks/check_is3d_hrg.sh params $IS3D_DIR/iS3D_parameters.dat $IS3D_DIR/PDG/chosen_particles.dat`;
-   - `check_afterburner_seed.sh --bin $URQMD_AB <your scripts>` (§10);
-   - `python3 scripts/test_decay_post_urqmd.py` (§13).
+   - `$IS3D_DIR/iS3D_parameters.dat` has `hrg_eos 1` and
+     `PDG/chosen_particles.dat` is the common SMASH/UrQMD list (§8.3);
+   - the afterburner self-test of `install_afterburner.sh` passed
+     (`URQMD_RSEED` honoured, §8);
+   - `python3 scripts/test_decay_post_urqmd.py` (§12).
 
 3. **Choose the regime** and its iS3D configuration:
 
    | system | IC | MUSIC | iS3D |
    |---|---|---|---|
    | Au+Au 130/200 GeV | IP-Glasma 2+1D | `boost_invariant 1`, EOS 9 | `iS3D_parameters_2p1d.dat` (`dimension 2`) |
-   | Bi+Bi 5.8–9 GeV | 3dMCGlauber 3+1D (§4) | `boost_invariant 0`, EOS 14 or 20 (§11) | `iS3D_parameters.dat` (`dimension 3`) |
+   | Bi+Bi 5.8–9 GeV | 3dMCGlauber 3+1D (§4) | `boost_invariant 0`, EOS 14 or 20 (§10) | `iS3D_parameters.dat` (`dimension 3`) |
 
    Both use `mode 8`, `hrg_eos 1` and the 256 common species.
 
@@ -937,11 +806,11 @@ distance to the vertex).
    abort (§8.1).
 
 5. **Production:** MUSIC mode 2 → iS3D → `osc2u` → afterburner with a
-   unique `URQMD_RSEED` per chunk, native f19 output. Afterwards:
-   `check_is3d_hrg.sh f19 <f19>` (0 particles with pdg 0) and, for
-   cascades, `check_b_range.sh`.
+   unique `URQMD_RSEED` per chunk, native f19 output. Afterwards: 0
+   particles with pdg 0 in the f19 and, for cascades, b spread over the
+   requested range.
 
-6. **Post-processing:** `scripts/decay_post_urqmd.py` (§13) when comparing
+6. **Post-processing:** `scripts/decay_post_urqmd.py` (§12) when comparing
    with data that include weak decays and the DCA cut.
 
 7. **Analysis:**
@@ -951,5 +820,5 @@ distance to the vertex).
      counting on the f19 files.
 
 Rules that avoid most problems: new run = new directory (never overwrite a
-reference), a different seed per chunk, and run the §10 checks before and
-after each campaign.
+reference), a different seed per chunk, and check the §8 symptoms before
+and after each campaign.

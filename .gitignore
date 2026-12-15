@@ -1,5 +1,5 @@
-# site-specific list of protected runs (skills/hic-chain)
-skills/hic-chain/checks/protected_refs.local.txt
+# local-only tooling, not distributed
+skills/
 # LaTeX build files
 *.aux
 *.log

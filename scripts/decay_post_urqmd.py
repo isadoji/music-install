@@ -2,8 +2,7 @@
 """Post-UrQMD decayer: decays what UrQMD leaves stable (eta, K0S, hyperons) and
 writes the final pions with their true decay vertex, plus a DCA-cut copy.
 
-Why after UrQMD and not inside it (see hic-chain skill, rule 11, and
-status_report_c3 sec. on lambda): UrQMD gives these species zero width
+Why after UrQMD and not inside it (see README §8 and §12): UrQMD gives these species zero width
 (blockres.f widmes, also in 4.0) and has no K0S/K0L mixing.  Their lifetimes
 (eta c*tau ~1.5e5 fm, Sigma0 ~2.2e4 fm, weak decays ~cm) are far longer than the
 fireball, so their daughters never rescatter: decaying them on the final state
